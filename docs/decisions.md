@@ -1,0 +1,33 @@
+# Decisions log
+
+## D-001: Target distribution is Ubuntu 26.04 LTS
+- Context: the audit relies on `ss`, `ufw`, systemd and the `/etc/ssh` layout, which differ between distributions.
+- Decision: support only Ubuntu 26.04 LTS in the MVP (the version installed on the test VMs).
+- Consequence: the README states the limit. Other distributions may give UNVERIFIABLE or wrong results.
+
+## D-002: The auditor is read-only
+- Context: the project forbids automatic fixes and file changes.
+- Decision: every command is inspection only. No chmod, sed -i, ufw enable or systemctl restart.
+- Consequence: a final test compares file hashes before and after an audit.
+
+## D-003: Three statuses plus a separate risk level
+- Decision: status (OK, WARN, UNVERIFIABLE) says what was found. Risk (HIGH, MEDIUM, LOW, INFO) says how serious a WARN would be.
+- Consequence: an UNVERIFIABLE result still carries a risk, since it may hide a problem.
+
+## D-004: JSON first, Markdown second
+- Decision: the auditor writes a JSON report and the Markdown report is generated from it.
+- Consequence: one source of truth for the dashboard and the documents.
+
+## D-005: Agentless SSH instead of an installed agent (changed from the first plan)
+- Context: the first plan only imported JSON reports. The chosen UI connects to machines over SSH.
+- Decision: the backend will connect over SSH with a dedicated low-privilege user and a key, and run a fixed allowlist of read-only commands.
+- Safeguards: key login only, no sudo for that user, only the key path is stored (never the key), input validation on host and username, no free-form command from the browser.
+
+## D-006: Tests use fixture folders
+- Decision: the auditor takes a `--root` option so tests can point to a fake directory tree.
+- Consequence: tests are repeatable on any machine.
+
+## D-007: Dashboard first, with simulated data
+- Context: the screens were designed before the auditor modules.
+- Decision: results are simulated by `frontend/src/app/core/fake-audit.ts`, shaped like the planned JSON.
+- Consequence: replacing the simulation by real results should not change the screens.

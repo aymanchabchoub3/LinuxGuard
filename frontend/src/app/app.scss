@@ -1,0 +1,74 @@
+.layout {
+  display: grid;
+  grid-template-columns: 270px 1fr;
+  min-height: 100vh;
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  padding: 28px 18px;
+  background: var(--panel-2);
+  border-right: 1px solid var(--border);
+}
+
+.brand {
+  display: flex;
+  flex-direction: column;
+  padding: 0 10px 32px;
+}
+.brand-name { font-size: 22px; font-weight: 700; }
+.brand-sub { margin-top: 4px; font-size: 10px; letter-spacing: 0.25em; color: var(--muted); }
+
+nav { display: flex; flex-direction: column; gap: 6px; }
+
+.nav-link {
+  padding: 12px 14px;
+  border-radius: 10px;
+  color: var(--muted);
+  text-decoration: none;
+  transition: background 0.15s, color 0.15s;
+}
+.nav-link:hover { color: var(--text); }
+.nav-link.active { background: var(--accent-dark); color: var(--accent); }
+
+.sidebar-footer {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.content { padding: 48px 56px; min-width: 0; }
+
+.theme-btn {
+  margin-bottom: 10px; padding: 8px 12px; border-radius: 10px; font: inherit; font-size: 13px;
+  cursor: pointer; text-align: left;
+  border: 1px solid var(--border); background: var(--panel); color: var(--text);
+  &:hover { border-color: var(--accent); }
+}
+
+.skip {
+  position: absolute; left: -999px; top: 8px; z-index: 40;
+  padding: 8px 14px; border-radius: 8px; background: var(--accent); color: var(--on-accent);
+  &:focus { left: 8px; }
+}
+
+@media (max-width: 860px) {
+  .layout { grid-template-columns: 1fr; }
+  .sidebar {
+    flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 16px;
+    padding: 12px 16px; border-right: 0; border-bottom: 1px solid var(--border);
+  }
+  .brand { padding: 0; }
+  .brand-sub { display: none; }
+  nav { flex-direction: row; flex-wrap: wrap; flex: 1; gap: 4px; }
+  .nav-link { padding: 8px 12px; }
+  .sidebar-footer { margin: 0; flex-direction: row; align-items: center; padding: 0;
+    span { display: none; } }
+  .theme-btn { margin: 0; }
+  .content { padding: 24px 16px; }
+}

@@ -1,0 +1,73 @@
+<p class="eyebrow">LINUX SECURITY OPERATIONS</p>
+<h1>Linux machines</h1>
+<p class="subtitle">Audit your Linux VMs remotely from Windows over SSH.</p>
+
+<div class="toolbar">
+  <span class="hint">Select multiple machines to run a batch audit.</span>
+  <div class="actions">
+    <button class="btn ghost" (click)="store.refresh()">Refresh</button>
+    <button
+      class="btn ghost"
+      [disabled]="store.selectedCount() === 0"
+      (click)="store.auditSelected()"
+    >
+      Audit selected ({{ store.selectedCount() }})
+    </button>
+    <button class="btn primary" (click)="dialogOpen.set(true)">+ Add VM</button>
+  </div>
+</div>
+
+@if (store.machines().length === 0) {
+  <div class="empty">No machine registered yet.</div>
+}
+
+@for (m of store.machines(); track m.id) {
+  <article class="card">
+    <input
+      type="checkbox"
+      [checked]="store.selectedIds().includes(m.id)"
+      (change)="store.toggle(m.id)"
+      [attr.aria-label]="'Select ' + m.name"
+    />
+
+    <div class="info">
+      <div class="title-row">
+        <h3>{{ m.name }}</h3>
+        <span class="badge" [class]="'badge ' + m.sshStatus">{{ m.sshStatus }}</span>
+      </div>
+      <p class="meta">{{ m.username }}&#64;{{ m.host }}:{{ m.port }}</p>
+
+      @if (m.lastAudit; as a) {
+        <p class="result">
+          <span class="ok">{{ a.ok }} OK</span>
+          <span class="warn">{{ a.warn }} WARN</span>
+          <span class="unv">{{ a.unverifiable }} UNVERIFIABLE</span>
+          <span class="date">{{ a.date }}</span>
+        </p>
+      }
+    </div>
+
+    <div class="card-actions">
+      <button class="btn ghost" [disabled]="m.sshStatus === 'testing'" (click)="store.testSsh(m.id)">
+        Test SSH
+      </button>
+      <button class="btn ghost" [disabled]="m.auditing" (click)="store.audit(m.id)">
+        {{ m.auditing ? 'Auditing…' : 'Audit' }}
+      </button>
+      <button class="btn icon" (click)="pendingDelete.set(m)" [attr.aria-label]="'Remove ' + m.name">×</button>
+    </div>
+  </article>
+}
+
+@if (dialogOpen()) {
+  <app-add-vm-dialog (closed)="dialogOpen.set(false)" />
+}
+
+@if (pendingDelete(); as m) {
+  <app-confirm-dialog
+    title="Remove this machine?"
+    [message]="'«' + m.name + '» and its settings will be removed. Audit history is kept.'"
+    (confirmed)="confirmDelete()"
+    (cancelled)="pendingDelete.set(null)"
+  />
+}

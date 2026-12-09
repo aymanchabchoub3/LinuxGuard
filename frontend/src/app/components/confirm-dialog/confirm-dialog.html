@@ -1,0 +1,10 @@
+<div class="backdrop" (click)="cancelled.emit()">
+  <div class="dialog" role="alertdialog" aria-modal="true" (click)="$event.stopPropagation()">
+    <h2>{{ title() }}</h2>
+    <p>{{ message() }}</p>
+    <div class="buttons">
+      <button type="button" class="btn" (click)="cancelled.emit()">Cancel</button>
+      <button type="button" class="btn danger" (click)="confirmed.emit()">{{ confirmLabel() }}</button>
+    </div>
+  </div>
+</div>

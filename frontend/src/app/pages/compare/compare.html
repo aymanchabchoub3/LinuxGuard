@@ -1,0 +1,59 @@
+<p class="eyebrow">LINUX SECURITY OPERATIONS</p>
+<h1>Compare audits</h1>
+<p class="subtitle">See what improved or regressed between two audits.</p>
+
+@if (store.history().length < 2) {
+  <div class="empty">Run at least two audits to compare them.</div>
+} @else {
+  <div class="pickers">
+    <label>
+      Before
+      <select #b (change)="beforeId.set(b.value)">
+        <option value="" [selected]="!beforeId()">Choose an audit…</option>
+        @for (r of store.history(); track r.id) {
+          <option [value]="r.id" [selected]="r.id === beforeId()">{{ r.machineName }} · {{ r.date }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      After
+      <select #a (change)="afterId.set(a.value)">
+        <option value="" [selected]="!afterId()">Choose an audit…</option>
+        @for (r of store.history(); track r.id) {
+          <option [value]="r.id" [selected]="r.id === afterId()">{{ r.machineName }} · {{ r.date }}</option>
+        }
+      </select>
+    </label>
+  </div>
+
+  @if (before() && after()) {
+    <div class="summary">
+      <span class="pill good">{{ counts().improved }} improved</span>
+      <span class="pill bad">{{ counts().regressed }} regressed</span>
+      <span class="pill">{{ counts().same }} unchanged</span>
+      <label class="toggle">
+        <input type="checkbox" [checked]="showSame()" (change)="showSame.set(!showSame())" />
+        Show unchanged
+      </label>
+    </div>
+
+    @if (visible().length === 0) {
+      <div class="empty">No difference between these two audits.</div>
+    }
+
+    @for (r of visible(); track r.id) {
+      <div class="row" [class]="'row ' + r.change">
+        <span class="cid">{{ r.id }}</span>
+        <span class="title">{{ r.title }}</span>
+        <span class="trans">
+          <span [class]="'s ' + r.before">{{ r.before ?? 'n/a' }}</span>
+          →
+          <span [class]="'s ' + r.after">{{ r.after }}</span>
+        </span>
+        <span class="tag">{{ r.change }}</span>
+      </div>
+    }
+  } @else {
+    <div class="empty">Choose a "before" and an "after" audit.</div>
+  }
+}

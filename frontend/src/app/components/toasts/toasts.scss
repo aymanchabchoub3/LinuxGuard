@@ -1,0 +1,18 @@
+.stack {
+  position: fixed; right: 24px; bottom: 24px; z-index: 30;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.toast {
+  display: flex; align-items: center; gap: 14px; min-width: 260px;
+  padding: 14px 16px; border-radius: 12px;
+  background: var(--panel); border: 1px solid var(--border); border-left-width: 4px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  animation: slide-in 0.2s ease-out;
+  span { flex: 1; font-size: 14px; }
+  button { background: none; border: 0; color: var(--muted); font-size: 18px; cursor: pointer; }
+  &.success { border-left-color: var(--accent); }
+  &.error { border-left-color: var(--danger); }
+  &.info { border-left-color: var(--warn); }
+}
+@keyframes slide-in { from { transform: translateX(20px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }

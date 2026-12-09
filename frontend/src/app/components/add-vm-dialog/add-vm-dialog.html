@@ -1,0 +1,62 @@
+<div class="backdrop" (click)="closed.emit()">
+  <form
+    class="dialog"
+    [formGroup]="form"
+    (ngSubmit)="submit()"
+    (click)="$event.stopPropagation()"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="dlg-title"
+  >
+    <header>
+      <h2 id="dlg-title">Register a Linux VM</h2>
+      <button type="button" class="close" (click)="closed.emit()" aria-label="Close">×</button>
+    </header>
+
+    <label>
+      Display name
+      <input formControlName="name" placeholder="Ubuntu Lab" />
+      @if (form.controls.name.touched && form.controls.name.invalid) {
+        <small class="error">Name is required (40 characters max).</small>
+      }
+    </label>
+
+    <label>
+      IP or hostname
+      <input formControlName="host" placeholder="localhost" />
+      @if (form.controls.host.touched && form.controls.host.invalid) {
+        <small class="error">Use only letters, digits, dots, colons and dashes.</small>
+      }
+    </label>
+
+    <label>
+      SSH username
+      <input formControlName="username" placeholder="auditor" />
+      @if (form.controls.username.touched && form.controls.username.invalid) {
+        <small class="error">Lowercase Linux username (letters, digits, _ and -).</small>
+      }
+    </label>
+
+    <label>
+      Windows private SSH key path
+      <input formControlName="keyPath" placeholder="C:\Users\you\.ssh\linuxguard_lab" />
+      @if (form.controls.keyPath.touched && form.controls.keyPath.invalid) {
+        <small class="error">The key path is required.</small>
+      }
+    </label>
+
+    <label>
+      SSH port
+      <input type="number" formControlName="port" />
+      @if (form.controls.port.touched && form.controls.port.invalid) {
+        <small class="error">Enter a port between 1 and 65535.</small>
+      }
+    </label>
+
+    <p class="note">
+      The backend stores only the path to the private key, never the key itself.
+    </p>
+
+    <button type="submit" class="submit">Register VM</button>
+  </form>
+</div>

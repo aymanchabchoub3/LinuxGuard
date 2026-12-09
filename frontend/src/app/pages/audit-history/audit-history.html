@@ -1,0 +1,29 @@
+<p class="eyebrow">LINUX SECURITY OPERATIONS</p>
+<h1>Audit history</h1>
+<p class="subtitle">Every audit run, newest first.</p>
+
+@if (store.history().length === 0) {
+  <div class="empty">No audit yet.</div>
+} @else {
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th><th>Machine</th><th>OK</th><th>WARN</th><th>UNVERIFIABLE</th><th></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (r of store.history(); track r.id) {
+          <tr>
+            <td>{{ r.date }}</td>
+            <td>{{ r.machineName }}</td>
+            <td class="ok">{{ r.ok }}</td>
+            <td class="warn">{{ r.warn }}</td>
+            <td class="muted">{{ r.unverifiable }}</td>
+            <td><a [routerLink]="['/history', r.id]" class="view">View</a></td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+}

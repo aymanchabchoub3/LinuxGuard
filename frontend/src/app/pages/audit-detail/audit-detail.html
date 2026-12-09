@@ -1,0 +1,47 @@
+<a routerLink="/history" class="back">← Audit history</a>
+
+@if (record(); as r) {
+  <p class="eyebrow">AUDIT REPORT</p>
+  <h1>{{ r.machineName }}</h1>
+  <p class="subtitle">{{ r.date }} · read-only audit</p>
+
+  <div class="filters">
+    <div class="group" role="group" aria-label="Filter by status">
+      @for (s of statuses; track s) {
+        <button type="button" class="chip" [class.active]="statusFilter() === s" (click)="statusFilter.set(s)">
+          {{ s }} <span class="count">{{ countOf(s) }}</span>
+        </button>
+      }
+    </div>
+    <div class="group" role="group" aria-label="Filter by module">
+      @for (m of modules; track m) {
+        <button type="button" class="chip" [class.active]="moduleFilter() === m" (click)="moduleFilter.set(m)">
+          {{ m }}
+        </button>
+      }
+    </div>
+  </div>
+
+  @if (controls().length === 0) {
+    <div class="empty">No control matches these filters.</div>
+  }
+
+  @for (c of controls(); track c.id) {
+    <article class="control" [class]="'control ' + c.status">
+      <header>
+        <span class="cid">{{ c.id }}</span>
+        <h3>{{ c.title }}</h3>
+        <span class="status" [class]="'status ' + c.status">{{ c.status }}</span>
+        <span class="risk" [class.dim]="c.status === 'OK'">{{ c.risk }}</span>
+      </header>
+      <p class="finding">{{ c.finding }}</p>
+      @if (c.status !== 'OK') {
+        <p class="reco"><strong>Recommendation:</strong> {{ c.recommendation }}</p>
+      }
+      <code class="evidence">{{ c.evidence }}</code>
+    </article>
+  }
+} @else {
+  <h1>Audit not found</h1>
+  <p class="subtitle">It may have been created before this version. Run a new audit.</p>
+}

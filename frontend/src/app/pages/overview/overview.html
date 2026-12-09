@@ -1,0 +1,78 @@
+<p class="eyebrow">LINUX SECURITY OPERATIONS</p>
+<h1>Overview</h1>
+<p class="subtitle">Security posture of your registered machines.</p>
+
+<section class="stats">
+  <div class="stat"><span class="value">{{ total() }}</span><span class="label">Machines</span></div>
+  <div class="stat"><span class="value">{{ online() }}</span><span class="label">SSH online</span></div>
+  <div class="stat"><span class="value">{{ audited() }}</span><span class="label">Audited</span></div>
+  <div class="stat warn"><span class="value">{{ totalWarn() }}</span><span class="label">Warnings (latest audits)</span></div>
+</section>
+
+<section class="charts">
+  <div class="chart-card">
+    <h2>Controls by status</h2>
+    @if (donut().total === 0) {
+      <p class="muted">Run an audit to see the chart.</p>
+    } @else {
+      <div class="donut-wrap">
+        <svg viewBox="0 0 140 140" class="donut" role="img"
+             aria-label="Controls by status across the latest audits">
+          <circle cx="70" cy="70" r="54" fill="none" style="stroke: var(--border)" stroke-width="18" />
+          @for (s of donut().segments; track s.label) {
+            @if (s.len > 0) {
+              <circle cx="70" cy="70" r="54" fill="none" stroke-width="18"
+                      [style.stroke]="s.color"
+                      [attr.stroke-dasharray]="s.len + ' ' + (circumference - s.len)"
+                      [attr.stroke-dashoffset]="s.offset"
+                      transform="rotate(-90 70 70)" />
+            }
+          }
+          <text x="70" y="68" text-anchor="middle" class="donut-total">{{ donut().total }}</text>
+          <text x="70" y="86" text-anchor="middle" class="donut-label">controls</text>
+        </svg>
+        <ul class="legend">
+          @for (s of donut().segments; track s.label) {
+            <li><span class="dot" [style.background]="s.color"></span>{{ s.label }} <strong>{{ s.value }}</strong></li>
+          }
+        </ul>
+      </div>
+    }
+  </div>
+
+  <div class="chart-card">
+    <h2>Warnings per audit</h2>
+    @if (trend().length === 0) {
+      <p class="muted">Run an audit to see the trend.</p>
+    } @else {
+      <svg viewBox="0 0 360 130" class="trend" role="img" aria-label="Warnings of the last audits">
+        <line x1="0" y1="110" x2="360" y2="110" style="stroke: var(--border)" />
+        @for (b of trend(); track $index) {
+          <rect [attr.x]="b.x" [attr.y]="b.y" width="26" [attr.height]="b.h" rx="4" class="bar">
+            <title>{{ b.tip }}</title>
+          </rect>
+          <text [attr.x]="b.x + 13" [attr.y]="b.y - 5" text-anchor="middle" class="bar-value">{{ b.warn }}</text>
+        }
+      </svg>
+      <p class="muted small">Last {{ trend().length }} audits, oldest on the left.</p>
+    }
+  </div>
+</section>
+
+<h2 class="section-title">Recent audits</h2>
+
+@if (recent().length === 0) {
+  <div class="empty">
+    No audit yet. Go to <a routerLink="/machines">Machines</a> and run one.
+  </div>
+} @else {
+  @for (r of recent(); track r.id) {
+    <div class="row">
+      <strong>{{ r.machineName }}</strong>
+      <span class="ok">{{ r.ok }} OK</span>
+      <span class="warn-text">{{ r.warn }} WARN</span>
+      <span class="muted">{{ r.unverifiable }} UNVERIFIABLE</span>
+      <span class="date">{{ r.date }}</span>
+    </div>
+  }
+}

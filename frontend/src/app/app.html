@@ -1,0 +1,33 @@
+<div class="layout">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-name">LinuxGuard</span>
+      <span class="brand-sub">SECURITY CENTER</span>
+    </div>
+
+    <nav aria-label="Main">
+      @for (item of navItems; track item.path) {
+        <a [routerLink]="item.path" routerLinkActive="active" class="nav-link">
+          {{ item.label }}
+        </a>
+      }
+    </nav>
+
+    <div class="sidebar-footer">
+      <button type="button" class="theme-btn" (click)="themeService.toggle()"
+              [attr.aria-label]="'Switch to ' + (themeService.theme() === 'dark' ? 'light' : 'dark') + ' theme'">
+        {{ themeService.theme() === 'dark' ? '☀ Light theme' : '☾ Dark theme' }}
+      </button>
+      <span>Read-only · Agentless SSH</span>
+      <span>Windows dashboard</span>
+    </div>
+  </aside>
+
+  <main class="content" id="main">
+    <router-outlet />
+  </main>
+
+  <app-toasts />
+</div>
