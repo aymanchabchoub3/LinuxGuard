@@ -1,10 +1,24 @@
 import { Component, computed, inject } from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { MachinesStore } from '../../core/machines.store';
+import { ControlResult, Risk } from '../../core/machine.model';
+import { RISK_ORDER, gradeOf } from '../../core/scoring';
+import { TimeAgoPipe } from '../../core/time-ago.pipe';
+import { Icon } from '../../shared/icon';
+import { PageHeader } from '../../shared/page-header';
+import { RiskBadge } from '../../shared/risk-badge';
+import { ScoreRing } from '../../shared/score-ring';
+
+interface Finding {
+  recordId: string;
+  machineName: string;
+  control: ControlResult;
+}
 
 @Component({
   selector: 'app-overview',
-  imports: [RouterLink],
+  imports: [RouterLink, DatePipe, TimeAgoPipe, Icon, PageHeader, RiskBadge, ScoreRing],
   templateUrl: './overview.html',
   styleUrl: './overview.scss',
 })
@@ -15,20 +29,44 @@ export class Overview {
   readonly online = computed(
     () => this.store.machines().filter(m => m.sshStatus === 'online').length,
   );
-  readonly audited = computed(
-    () => this.store.machines().filter(m => m.lastAudit).length,
+  readonly anyAuditing = computed(() => this.store.machines().some(m => m.auditing));
+
+  readonly average = computed(() => {
+    const list = this.store.latest();
+    if (list.length === 0) return null;
+    const score = Math.round(list.reduce((s, r) => s + r.score, 0) / list.length);
+    return { score, grade: gradeOf(score) };
+  });
+
+  readonly findings = computed<Finding[]>(() =>
+    this.store.latest()
+      .flatMap(r => r.controls
+        .filter(c => c.status === 'WARN')
+        .map(control => ({ recordId: r.id, machineName: r.machineName, control })))
+      .sort((a, b) => RISK_ORDER[a.control.risk] - RISK_ORDER[b.control.risk]),
   );
-  readonly totalWarn = computed(() =>
-    this.store.machines().reduce((sum, m) => sum + (m.lastAudit?.warn ?? 0), 0),
-  );
-  readonly recent = computed(() => this.store.history().slice(0, 5));
+  readonly topFindings = computed(() => this.findings().slice(0, 6));
+  readonly highCount = computed(() => this.findings().filter(f => f.control.risk === 'HIGH').length);
+
+  readonly riskBars = computed(() => {
+    const defs: { risk: Risk; color: string }[] = [
+      { risk: 'HIGH', color: 'var(--danger)' },
+      { risk: 'MEDIUM', color: 'var(--warn)' },
+      { risk: 'LOW', color: 'var(--info)' },
+    ];
+    const counts = defs.map(d => ({
+      ...d,
+      count: this.findings().filter(f => f.control.risk === d.risk).length,
+    }));
+    const max = Math.max(1, ...counts.map(c => c.count));
+    return counts.map(c => ({ ...c, pct: (c.count / max) * 100 }));
+  });
 
   readonly circumference = 2 * Math.PI * 54;
 
   readonly donut = computed(() => {
-    const last = this.store.machines().map(m => m.lastAudit);
-    const sum = (key: 'ok' | 'warn' | 'unverifiable') =>
-      last.reduce((s, a) => s + (a?.[key] ?? 0), 0);
+    const last = this.store.latest();
+    const sum = (key: 'ok' | 'warn' | 'unverifiable') => last.reduce((s, a) => s + a[key], 0);
     const parts = [
       { label: 'OK', value: sum('ok'), color: 'var(--accent)' },
       { label: 'WARN', value: sum('warn'), color: 'var(--warn)' },
@@ -47,13 +85,14 @@ export class Overview {
 
   readonly trend = computed(() => {
     const items = this.store.history().slice(0, 10).reverse();
-    const max = Math.max(1, ...items.map(r => r.warn));
     return items.map((r, i) => {
-      const h = (r.warn / max) * 90;
+      const h = (r.score / 100) * 90;
       return {
-        x: i * 36 + 4, y: 110 - h, h, warn: r.warn,
-        tip: `${r.machineName} · ${r.date}: ${r.warn} WARN`,
+        x: i * 36 + 4, y: 110 - h, h, score: r.score, color: gradeOf(r.score).color,
+        tip: `${r.machineName} · ${new Date(r.date).toLocaleString()}: score ${r.score}`,
       };
     });
   });
+
+  readonly recent = computed(() => this.store.history().slice(0, 5));
 }

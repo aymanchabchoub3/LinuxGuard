@@ -1,6 +1,12 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { MachinesStore } from '../../core/machines.store';
 import { ControlStatus, Risk } from '../../core/machine.model';
+import { RISK_ORDER } from '../../core/scoring';
+import { Icon } from '../../shared/icon';
+import { PageHeader } from '../../shared/page-header';
+import { RiskBadge } from '../../shared/risk-badge';
+import { ScoreRing } from '../../shared/score-ring';
 
 type Change = 'improved' | 'regressed' | 'same';
 // Lower is better.
@@ -18,6 +24,7 @@ interface Row {
 
 @Component({
   selector: 'app-compare',
+  imports: [DatePipe, Icon, PageHeader, RiskBadge, ScoreRing],
   templateUrl: './compare.html',
   styleUrl: './compare.scss',
 })
@@ -31,6 +38,12 @@ export class Compare {
   readonly before = computed(() => this.store.history().find(r => r.id === this.beforeId()));
   readonly after = computed(() => this.store.history().find(r => r.id === this.afterId()));
 
+  readonly delta = computed(() => {
+    const b = this.before();
+    const a = this.after();
+    return b && a ? a.score - b.score : 0;
+  });
+
   readonly rows = computed<Row[]>(() => {
     const b = this.before();
     const a = this.after();
@@ -43,7 +56,7 @@ export class Compare {
         const change: Change = diff < 0 ? 'improved' : diff > 0 ? 'regressed' : 'same';
         return { id: c.id, title: c.title, risk: c.risk, before: prev, after: c.status, change };
       })
-      .sort((x, y) => CHANGE_ORDER[x.change] - CHANGE_ORDER[y.change]);
+      .sort((x, y) => CHANGE_ORDER[x.change] - CHANGE_ORDER[y.change] || RISK_ORDER[x.risk] - RISK_ORDER[y.risk]);
   });
 
   readonly counts = computed(() => ({
@@ -55,4 +68,24 @@ export class Compare {
   readonly visible = computed(() =>
     this.showSame() ? this.rows() : this.rows().filter(r => r.change !== 'same'),
   );
+
+  /** The previous audit of the machine that was audited last. */
+  private readonly lastPair = computed(() => {
+    const h = this.store.history();
+    const last = h[0];
+    if (!last) return null;
+    const prev = h.find((r, i) => i > 0 && r.machineId === last.machineId);
+    return prev ? { before: prev.id, after: last.id } : null;
+  });
+  readonly canAuto = computed(() => this.lastPair() !== null);
+
+  autoSelect(): void {
+    const p = this.lastPair();
+    if (!p) return;
+    this.beforeId.set(p.before);
+    this.afterId.set(p.after);
+  }
+
+  onBefore(e: Event): void { this.beforeId.set((e.target as HTMLSelectElement).value); }
+  onAfter(e: Event): void { this.afterId.set((e.target as HTMLSelectElement).value); }
 }

@@ -1,29 +1,71 @@
-<p class="eyebrow">LINUX SECURITY OPERATIONS</p>
-<h1>Audit history</h1>
-<p class="subtitle">Every audit run, newest first.</p>
+<app-page-header
+  eyebrow="Reports"
+  title="Audit history"
+  subtitle="Every audit that was run, newest first. Open one to see its controls and recommendations."
+>
+  <button type="button" class="btn btn-danger" [disabled]="store.history().length === 0" (click)="confirmClear.set(true)">
+    <app-icon name="trash" [size]="16" /> Clear history
+  </button>
+</app-page-header>
 
 @if (store.history().length === 0) {
-  <div class="empty">No audit yet.</div>
+  <div class="empty card">
+    <span class="tile"><app-icon name="history" [size]="24" /></span>
+    <h2>No audit yet</h2>
+    <p class="muted">Run an audit from the Machines page and it will appear here.</p>
+    <a class="btn btn-primary" routerLink="/machines"><app-icon name="server" [size]="16" /> Go to Machines</a>
+  </div>
 } @else {
-  <div class="table-wrap">
+  <div class="toolbar">
+    <label class="filter">
+      <span class="muted small">Machine</span>
+      <select class="input" [value]="machineFilter()" (change)="onFilter($event)">
+        <option value="">All machines</option>
+        @for (o of machineOptions(); track o.id) {
+          <option [value]="o.id" [selected]="o.id === machineFilter()">{{ o.name }}</option>
+        }
+      </select>
+    </label>
+    <span class="muted small">{{ rows().length }} audit{{ rows().length === 1 ? '' : 's' }}</span>
+  </div>
+
+  <div class="table-wrap card">
     <table>
       <thead>
         <tr>
-          <th>Date</th><th>Machine</th><th>OK</th><th>WARN</th><th>UNVERIFIABLE</th><th></th>
+          <th>Date</th><th>Machine</th><th>Score</th><th>OK</th><th>WARN</th><th>UNVERIFIABLE</th><th><span class="sr-only">Actions</span></th>
         </tr>
       </thead>
       <tbody>
-        @for (r of store.history(); track r.id) {
+        @for (r of rows(); track r.id) {
           <tr>
-            <td>{{ r.date }}</td>
-            <td>{{ r.machineName }}</td>
-            <td class="ok">{{ r.ok }}</td>
-            <td class="warn">{{ r.warn }}</td>
-            <td class="muted">{{ r.unverifiable }}</td>
-            <td><a [routerLink]="['/history', r.id]" class="view">View</a></td>
+            <td>
+              <span class="d1">{{ r.date | date: 'medium' }}</span>
+              <span class="d2 muted small">{{ r.date | timeAgo }}</span>
+            </td>
+            <td><strong>{{ r.machineName }}</strong></td>
+            <td>
+              <span class="score-pill num" [style.color]="grade(r.score).color">
+                {{ r.score }} · {{ grade(r.score).label }}
+              </span>
+            </td>
+            <td class="ok num">{{ r.ok }}</td>
+            <td class="warn num">{{ r.warn }}</td>
+            <td class="muted num">{{ r.unverifiable }}</td>
+            <td class="end"><a class="btn btn-ghost btn-sm" [routerLink]="['/history', r.id]">View report</a></td>
           </tr>
         }
       </tbody>
     </table>
   </div>
+}
+
+@if (confirmClear()) {
+  <app-confirm-dialog
+    title="Clear the audit history?"
+    message="All stored audit reports will be deleted. Registered machines are kept."
+    confirmLabel="Clear history"
+    (confirmed)="clear()"
+    (cancelled)="confirmClear.set(false)"
+  />
 }

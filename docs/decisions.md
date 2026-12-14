@@ -31,3 +31,12 @@
 - Context: the screens were designed before the auditor modules.
 - Decision: results are simulated by `frontend/src/app/core/fake-audit.ts`, shaped like the planned JSON.
 - Consequence: replacing the simulation by real results should not change the screens.
+
+## D-008: Security score per audit
+- Context: a list of controls is hard to compare at a glance.
+- Decision: score = 100 minus penalties for WARN (HIGH 12, MEDIUM 6, LOW 2, INFO 0). An UNVERIFIABLE control costs half. Grades: Good 90+, Fair 70+, Poor 50+, Critical below.
+- Consequence: the score is only a summary. The controls, evidence and recommendations remain the source of truth. The formula lives in `frontend/src/app/core/scoring.ts` and is covered by tests.
+
+## D-009: Dates are stored as ISO 8601
+- Decision: audit dates are ISO strings, formatted by the UI (absolute and relative).
+- Consequence: the saved data key changed to `linuxguard.v3`, so audits saved by older versions are ignored.

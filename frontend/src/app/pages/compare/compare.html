@@ -1,32 +1,60 @@
-<p class="eyebrow">LINUX SECURITY OPERATIONS</p>
-<h1>Compare audits</h1>
-<p class="subtitle">See what improved or regressed between two audits.</p>
+<app-page-header
+  eyebrow="Progress"
+  title="Compare audits"
+  subtitle="Pick a “before” and an “after” audit to see what improved or regressed, for example after fixing a setting on a VM."
+>
+  <button type="button" class="btn" [disabled]="!canAuto()" (click)="autoSelect()"
+          title="Compare the two latest audits of the same machine">
+    <app-icon name="compare" [size]="16" /> Latest two of the same machine
+  </button>
+</app-page-header>
 
 @if (store.history().length < 2) {
-  <div class="empty">Run at least two audits to compare them.</div>
+  <div class="empty card">
+    <span class="tile"><app-icon name="compare" [size]="24" /></span>
+    <h2>Run at least two audits</h2>
+    <p class="muted">Audit a machine, change something on it, audit it again, then come back here.</p>
+  </div>
 } @else {
   <div class="pickers">
     <label>
-      Before
-      <select #b (change)="beforeId.set(b.value)">
+      <span>Before</span>
+      <select class="input" (change)="onBefore($event)">
         <option value="" [selected]="!beforeId()">Choose an audit…</option>
         @for (r of store.history(); track r.id) {
-          <option [value]="r.id" [selected]="r.id === beforeId()">{{ r.machineName }} · {{ r.date }}</option>
+          <option [value]="r.id" [selected]="r.id === beforeId()">{{ r.machineName }} · {{ r.date | date: 'short' }}</option>
         }
       </select>
     </label>
     <label>
-      After
-      <select #a (change)="afterId.set(a.value)">
+      <span>After</span>
+      <select class="input" (change)="onAfter($event)">
         <option value="" [selected]="!afterId()">Choose an audit…</option>
         @for (r of store.history(); track r.id) {
-          <option [value]="r.id" [selected]="r.id === afterId()">{{ r.machineName }} · {{ r.date }}</option>
+          <option [value]="r.id" [selected]="r.id === afterId()">{{ r.machineName }} · {{ r.date | date: 'short' }}</option>
         }
       </select>
     </label>
   </div>
 
-  @if (before() && after()) {
+  @let b = before();
+  @let a = after();
+  @if (b && a) {
+    <section class="scores card card-pad">
+      <div class="side">
+        <app-score-ring [score]="b.score" [size]="76" />
+        <div><span class="side-label muted small">Before</span><strong>{{ b.machineName }}</strong></div>
+      </div>
+      <div class="delta" [class.up]="delta() > 0" [class.down]="delta() < 0">
+        <span class="delta-n num">{{ delta() > 0 ? '+' : '' }}{{ delta() }}</span>
+        <span class="small">points</span>
+      </div>
+      <div class="side">
+        <app-score-ring [score]="a.score" [size]="76" />
+        <div><span class="side-label muted small">After</span><strong>{{ a.machineName }}</strong></div>
+      </div>
+    </section>
+
     <div class="summary">
       <span class="pill good">{{ counts().improved }} improved</span>
       <span class="pill bad">{{ counts().regressed }} regressed</span>
@@ -38,22 +66,23 @@
     </div>
 
     @if (visible().length === 0) {
-      <div class="empty">No difference between these two audits.</div>
+      <div class="empty card"><p class="muted">No difference between these two audits.</p></div>
     }
 
     @for (r of visible(); track r.id) {
-      <div class="row" [class]="'row ' + r.change">
-        <span class="cid">{{ r.id }}</span>
+      <div class="row card" [class]="'row card ' + r.change">
+        <span class="cid mono">{{ r.id }}</span>
         <span class="title">{{ r.title }}</span>
+        <app-risk-badge [risk]="r.risk" [dim]="r.change === 'same'" />
         <span class="trans">
           <span [class]="'s ' + r.before">{{ r.before ?? 'n/a' }}</span>
-          →
+          <app-icon name="chevron-right" [size]="14" />
           <span [class]="'s ' + r.after">{{ r.after }}</span>
         </span>
         <span class="tag">{{ r.change }}</span>
       </div>
     }
   } @else {
-    <div class="empty">Choose a "before" and an "after" audit.</div>
+    <div class="empty card"><p class="muted">Choose a “before” and an “after” audit.</p></div>
   }
 }

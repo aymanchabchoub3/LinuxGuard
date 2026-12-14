@@ -84,3 +84,20 @@ Files in `sshd_config.d` are read first, and the first value found wins.
 - WARN: no active firewall, or no supported tool installed.
 - Unverifiable: tool present but root is needed to read its state. Risk: HIGH.
 - Recommendation: allow SSH first, then enable the firewall.
+
+---
+
+## Security score
+
+The dashboard summarizes an audit with a score out of 100:
+`100 - (12 x HIGH warnings + 6 x MEDIUM + 2 x LOW)`, where an UNVERIFIABLE control
+costs half of what its warning would. INFO controls cost nothing.
+
+| Score | Grade |
+|---|---|
+| 90 to 100 | Good |
+| 70 to 89 | Fair |
+| 50 to 69 | Poor |
+| 0 to 49 | Critical |
+
+Expected on the test VMs: VM-A 94 (Good), VM-B 38 (Critical).

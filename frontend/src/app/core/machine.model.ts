@@ -15,13 +15,6 @@ export interface ControlResult {
   evidence: string;
 }
 
-export interface AuditSummary {
-  date: string;
-  ok: number;
-  warn: number;
-  unverifiable: number;
-}
-
 export interface Machine {
   id: string;
   name: string;
@@ -31,16 +24,18 @@ export interface Machine {
   keyPath: string;
   sshStatus: SshStatus;
   auditing: boolean;
-  lastAudit?: AuditSummary;
 }
 
 export interface AuditRecord {
   id: string;
   machineId: string;
   machineName: string;
+  /** ISO 8601 date */
   date: string;
   ok: number;
   warn: number;
   unverifiable: number;
+  /** Security score from 0 to 100 (see scoring.ts) */
+  score: number;
   controls: ControlResult[];
 }

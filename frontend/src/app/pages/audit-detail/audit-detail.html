@@ -1,47 +1,82 @@
-<a routerLink="/history" class="back">← Audit history</a>
-
 @if (record(); as r) {
-  <p class="eyebrow">AUDIT REPORT</p>
-  <h1>{{ r.machineName }}</h1>
-  <p class="subtitle">{{ r.date }} · read-only audit</p>
+  <app-page-header
+    eyebrow="Audit report"
+    [title]="r.machineName"
+    [subtitle]="((r.date | date: 'full') ?? '') + ' · read-only audit'"
+    backLink="/history"
+    backLabel="Audit history"
+  >
+    <div class="export no-print">
+      <button type="button" class="btn" (click)="exportMarkdown()"><app-icon name="file" [size]="16" /> Markdown</button>
+      <button type="button" class="btn" (click)="exportJson()"><app-icon name="download" [size]="16" /> JSON</button>
+      <button type="button" class="btn" (click)="print()"><app-icon name="printer" [size]="16" /> Print</button>
+    </div>
+  </app-page-header>
 
-  <div class="filters">
+  <section class="summary card card-pad">
+    <div class="score-block">
+      <app-score-ring [score]="r.score" [size]="112" />
+      <div class="score-text">
+        <span class="grade" [style.color]="grade().color">{{ grade().label }}</span>
+        <span class="muted small">Security score out of 100</span>
+      </div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><span class="n num s-ok">{{ r.ok }}</span><span class="muted small">OK</span></div>
+      <div class="stat"><span class="n num s-warn">{{ r.warn }}</span><span class="muted small">WARN</span></div>
+      <div class="stat"><span class="n num">{{ r.unverifiable }}</span><span class="muted small">UNVERIFIABLE</span></div>
+      <div class="stat"><span class="n num">{{ r.controls.length }}</span><span class="muted small">Controls</span></div>
+    </div>
+
+    <div class="risks">
+      <span class="muted small">Warnings by risk</span>
+      <div class="risk-list">
+        @for (x of riskCounts(); track x.risk) {
+          <span class="risk-item"><app-risk-badge [risk]="x.risk" [dim]="x.count === 0" /> <strong class="num">{{ x.count }}</strong></span>
+        }
+      </div>
+    </div>
+  </section>
+
+  <div class="filters no-print">
     <div class="group" role="group" aria-label="Filter by status">
       @for (s of statuses; track s) {
         <button type="button" class="chip" [class.active]="statusFilter() === s" (click)="statusFilter.set(s)">
-          {{ s }} <span class="count">{{ countOf(s) }}</span>
+          {{ s }} <span class="count num">{{ countOf(s) }}</span>
         </button>
       }
     </div>
     <div class="group" role="group" aria-label="Filter by module">
       @for (m of modules; track m) {
-        <button type="button" class="chip" [class.active]="moduleFilter() === m" (click)="moduleFilter.set(m)">
-          {{ m }}
-        </button>
+        <button type="button" class="chip" [class.active]="moduleFilter() === m" (click)="moduleFilter.set(m)">{{ m }}</button>
       }
     </div>
   </div>
 
   @if (controls().length === 0) {
-    <div class="empty">No control matches these filters.</div>
+    <div class="empty card">No control matches these filters.</div>
   }
 
   @for (c of controls(); track c.id) {
-    <article class="control" [class]="'control ' + c.status">
+    <article class="control card" [class]="'control card ' + c.status">
       <header>
-        <span class="cid">{{ c.id }}</span>
+        <span class="cid mono">{{ c.id }}</span>
         <h3>{{ c.title }}</h3>
-        <span class="status" [class]="'status ' + c.status">{{ c.status }}</span>
-        <span class="risk" [class.dim]="c.status === 'OK'">{{ c.risk }}</span>
+        <app-status-badge [status]="c.status" />
+        <app-risk-badge [risk]="c.risk" [dim]="c.status === 'OK'" />
       </header>
       <p class="finding">{{ c.finding }}</p>
       @if (c.status !== 'OK') {
-        <p class="reco"><strong>Recommendation:</strong> {{ c.recommendation }}</p>
+        <p class="reco"><strong>Recommendation</strong> {{ c.recommendation }}</p>
       }
-      <code class="evidence">{{ c.evidence }}</code>
+      <code class="evidence mono">{{ c.evidence }}</code>
     </article>
   }
 } @else {
-  <h1>Audit not found</h1>
-  <p class="subtitle">It may have been created before this version. Run a new audit.</p>
+  <app-page-header eyebrow="Audit report" title="Report not found" backLink="/history" backLabel="Audit history" />
+  <div class="empty card">
+    <p class="muted">This report does not exist anymore. It may have been cleared, or created before this version.</p>
+    <a class="btn btn-primary" routerLink="/machines">Run a new audit</a>
+  </div>
 }

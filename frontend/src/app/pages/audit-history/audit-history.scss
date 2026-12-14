@@ -1,18 +1,23 @@
-.eyebrow { margin: 0 0 8px; font-size: 12px; letter-spacing: 0.25em; color: var(--accent); }
-h1 { font-size: 40px; }
-.subtitle { margin: 8px 0 32px; color: var(--muted); }
-
-.table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 14px; }
-table { width: 100%; border-collapse: collapse; background: var(--panel); }
-th, td { padding: 14px 20px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
-th { font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.filter { display: flex; flex-direction: column; gap: 4px; min-width: 220px; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 14px 20px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; vertical-align: middle; }
+th { font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); background: var(--panel-2); }
+tbody tr { transition: background 0.12s; &:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); } }
 tr:last-child td { border-bottom: 0; }
+.d1, .d2 { display: block; }
 .ok { color: var(--accent); }
 .warn { color: var(--warn); }
-.muted { color: var(--muted); }
-.view { color: var(--accent); text-decoration: none; &:hover { text-decoration: underline; } }
-
+.end { text-align: right; }
+.score-pill {
+  display: inline-block; padding: 3px 10px; border-radius: 999px;
+  font-size: 12px; font-weight: 700; border: 1px solid currentColor;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .empty {
-  padding: 40px; text-align: center; color: var(--muted);
-  border: 1px dashed var(--border); border-radius: 14px;
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  padding: 48px 24px; text-align: center;
+  h2 { font-size: 18px; }
 }

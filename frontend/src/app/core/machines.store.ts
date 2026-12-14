@@ -1,9 +1,10 @@
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { AuditRecord, ControlStatus, Machine } from './machine.model';
 import { fakeControls } from './fake-audit';
+import { scoreOf, gradeLabelOf } from './scoring';
 import { ToastService } from './toast.service';
 
-const KEY = 'linuxguard.v2';
+const KEY = 'linuxguard.v3';
 
 interface Saved { machines: Machine[]; history: AuditRecord[]; }
 
@@ -40,9 +41,24 @@ export class MachinesStore {
       ? this.saved.machines.map(m => ({ ...m, sshStatus: 'unknown', auditing: false }))
       : DEFAULT_MACHINES,
   );
+  /** Newest first. */
   readonly history = signal<AuditRecord[]>(this.saved?.history ?? []);
   readonly selectedIds = signal<string[]>([]);
   readonly selectedCount = computed(() => this.selectedIds().length);
+
+  /** Latest audit of each machine, keyed by machine id. */
+  readonly latestByMachine = computed(() => {
+    const map = new Map<string, AuditRecord>();
+    for (const r of this.history()) if (!map.has(r.machineId)) map.set(r.machineId, r);
+    return map;
+  });
+
+  /** Latest audit of every registered machine that has been audited. */
+  readonly latest = computed(() =>
+    this.machines()
+      .map(m => this.latestByMachine().get(m.id))
+      .filter((r): r is AuditRecord => !!r),
+  );
 
   constructor() {
     effect(() => {
@@ -61,6 +77,10 @@ export class MachinesStore {
     );
   }
 
+  setSelection(ids: string[]): void {
+    this.selectedIds.set(ids);
+  }
+
   add(data: Pick<Machine, 'name' | 'host' | 'port' | 'username' | 'keyPath'>): void {
     this.machines.update(list => [
       ...list,
@@ -74,6 +94,11 @@ export class MachinesStore {
     this.machines.update(list => list.filter(m => m.id !== id));
     this.selectedIds.update(ids => ids.filter(i => i !== id));
     this.toast.show(`${name} removed`, 'info');
+  }
+
+  clearHistory(): void {
+    this.history.set([]);
+    this.toast.show('Audit history cleared', 'info');
   }
 
   private patch(id: string, changes: Partial<Machine>): void {
@@ -95,29 +120,36 @@ export class MachinesStore {
   // SIMULATED: replaced by a real audit once the backend exists
   audit(id: string): void {
     const machine = this.machines().find(m => m.id === id);
-    if (!machine) return;
+    if (!machine || machine.auditing) return;
 
     this.patch(id, { auditing: true });
     setTimeout(() => {
       const controls = fakeControls(id === 'vm-b');
       const count = (s: ControlStatus) => controls.filter(c => c.status === s).length;
-      const summary = {
-        date: new Date().toLocaleString(),
+      const score = scoreOf(controls);
+      const record: AuditRecord = {
+        id: crypto.randomUUID(),
+        machineId: id,
+        machineName: machine.name,
+        date: new Date().toISOString(),
         ok: count('OK'),
         warn: count('WARN'),
         unverifiable: count('UNVERIFIABLE'),
+        score,
+        controls,
       };
-      this.patch(id, { auditing: false, lastAudit: summary });
-      this.history.update(h => [
-        { id: crypto.randomUUID(), machineId: id, machineName: machine.name, ...summary, controls },
-        ...h,
-      ]);
-      this.toast.show(`Audit finished: ${machine.name}`, 'success');
+      this.patch(id, { auditing: false });
+      this.history.update(h => [record, ...h]);
+      this.toast.show(`${machine.name}: score ${score}/100 (${gradeLabelOf(score)})`, 'success');
     }, 1500);
   }
 
   auditSelected(): void {
     this.selectedIds().forEach(id => this.audit(id));
+  }
+
+  auditAll(): void {
+    this.machines().forEach(m => this.audit(m.id));
   }
 
   refresh(): void {

@@ -1,27 +1,122 @@
-<p class="eyebrow">LINUX SECURITY OPERATIONS</p>
-<h1>Overview</h1>
-<p class="subtitle">Security posture of your registered machines.</p>
+<app-page-header
+  eyebrow="Dashboard"
+  title="Security overview"
+  subtitle="Posture of your registered Linux machines, based on the latest audit of each one."
+>
+  <button type="button" class="btn btn-primary" [disabled]="total() === 0 || anyAuditing()" (click)="store.auditAll()">
+    <app-icon [name]="anyAuditing() ? 'refresh' : 'play'" [size]="16" [class.spin]="anyAuditing()" />
+    {{ anyAuditing() ? 'Auditing…' : 'Audit all machines' }}
+  </button>
+</app-page-header>
 
-<section class="stats">
-  <div class="stat"><span class="value">{{ total() }}</span><span class="label">Machines</span></div>
-  <div class="stat"><span class="value">{{ online() }}</span><span class="label">SSH online</span></div>
-  <div class="stat"><span class="value">{{ audited() }}</span><span class="label">Audited</span></div>
-  <div class="stat warn"><span class="value">{{ totalWarn() }}</span><span class="label">Warnings (latest audits)</span></div>
+<section class="kpis" aria-label="Key figures">
+  <article class="kpi card">
+    <span class="tile"><app-icon name="server" [size]="22" /></span>
+    <div class="kpi-text">
+      <span class="value num">{{ total() }}</span>
+      <span class="label">Machines registered</span>
+    </div>
+  </article>
+
+  <article class="kpi card">
+    <span class="tile"><app-icon name="activity" [size]="22" /></span>
+    <div class="kpi-text">
+      <span class="value num">{{ online() }}<span class="of">/{{ total() }}</span></span>
+      <span class="label">SSH online</span>
+    </div>
+  </article>
+
+  <article class="kpi card">
+    <span class="tile"><app-icon name="shield" [size]="22" /></span>
+    <div class="kpi-text">
+      @let avg = average();
+      @if (avg) {
+        <span class="value num" [style.color]="avg.grade.color">{{ avg.score }}<span class="of">/100</span></span>
+        <span class="label">Average score · {{ avg.grade.label }}</span>
+      } @else {
+        <span class="value">—</span>
+        <span class="label">Average score · no audit yet</span>
+      }
+    </div>
+  </article>
+
+  <article class="kpi card">
+    <span class="tile warn"><app-icon name="alert" [size]="22" /></span>
+    <div class="kpi-text">
+      <span class="value num">{{ findings().length }}</span>
+      <span class="label">Open warnings · {{ highCount() }} high risk</span>
+    </div>
+  </article>
+</section>
+
+<section class="grid-2">
+  <div class="card card-pad">
+    <h2 class="card-title">Machine posture</h2>
+    @if (store.machines().length === 0) {
+      <p class="muted">No machine registered. Add one from the Machines page.</p>
+    }
+    @for (m of store.machines(); track m.id) {
+      @let r = store.latestByMachine().get(m.id);
+      <div class="posture-row">
+        <div class="who">
+          <strong>{{ m.name }}</strong>
+          <span class="muted small mono">{{ m.username }}&#64;{{ m.host }}:{{ m.port }}</span>
+        </div>
+        @if (r) {
+          <div class="counts small num">
+            <span class="c-ok">{{ r.ok }} OK</span>
+            <span class="c-warn">{{ r.warn }} WARN</span>
+            <span class="muted">{{ r.unverifiable }} UNV.</span>
+          </div>
+          <a class="ring-link" [routerLink]="['/history', r.id]" [attr.aria-label]="'Open latest report of ' + m.name">
+            <app-score-ring [score]="r.score" [size]="50" />
+          </a>
+        } @else {
+          <span class="muted small">Not audited yet</span>
+        }
+      </div>
+    }
+  </div>
+
+  <div class="card card-pad">
+    <h2 class="card-title">Priority findings</h2>
+    @if (topFindings().length === 0) {
+      <div class="empty-mini">
+        <app-icon name="check-circle" [size]="26" />
+        <p>{{ store.latest().length ? 'No warning in the latest audits.' : 'Run an audit to see what needs attention.' }}</p>
+      </div>
+    } @else {
+      <ul class="findings">
+        @for (f of topFindings(); track f.recordId + f.control.id) {
+          <li>
+            <app-risk-badge [risk]="f.control.risk" />
+            <div class="f-main">
+              <a [routerLink]="['/history', f.recordId]">{{ f.control.title }}</a>
+              <span class="muted small">{{ f.machineName }} · {{ f.control.id }}</span>
+            </div>
+            <app-icon name="chevron-right" [size]="16" />
+          </li>
+        }
+      </ul>
+      @if (findings().length > topFindings().length) {
+        <p class="muted small more">+ {{ findings().length - topFindings().length }} more in the audit reports</p>
+      }
+    }
+  </div>
 </section>
 
 <section class="charts">
-  <div class="chart-card">
-    <h2>Controls by status</h2>
+  <div class="card card-pad">
+    <h2 class="card-title">Controls by status</h2>
     @if (donut().total === 0) {
       <p class="muted">Run an audit to see the chart.</p>
     } @else {
       <div class="donut-wrap">
-        <svg viewBox="0 0 140 140" class="donut" role="img"
-             aria-label="Controls by status across the latest audits">
-          <circle cx="70" cy="70" r="54" fill="none" style="stroke: var(--border)" stroke-width="18" />
+        <svg viewBox="0 0 140 140" class="donut" role="img" aria-label="Controls by status across the latest audits">
+          <circle cx="70" cy="70" r="54" fill="none" style="stroke: var(--border)" stroke-width="16" />
           @for (s of donut().segments; track s.label) {
             @if (s.len > 0) {
-              <circle cx="70" cy="70" r="54" fill="none" stroke-width="18"
+              <circle cx="70" cy="70" r="54" fill="none" stroke-width="16"
                       [style.stroke]="s.color"
                       [attr.stroke-dasharray]="s.len + ' ' + (circumference - s.len)"
                       [attr.stroke-dashoffset]="s.offset"
@@ -33,46 +128,64 @@
         </svg>
         <ul class="legend">
           @for (s of donut().segments; track s.label) {
-            <li><span class="dot" [style.background]="s.color"></span>{{ s.label }} <strong>{{ s.value }}</strong></li>
+            <li><span class="dot" [style.background]="s.color"></span>{{ s.label }} <strong class="num">{{ s.value }}</strong></li>
           }
         </ul>
       </div>
     }
   </div>
 
-  <div class="chart-card">
-    <h2>Warnings per audit</h2>
+  <div class="card card-pad">
+    <h2 class="card-title">Warnings by risk</h2>
+    @if (store.latest().length === 0) {
+      <p class="muted">Run an audit to see the chart.</p>
+    } @else {
+      <div class="bars">
+        @for (b of riskBars(); track b.risk) {
+          <div class="bar-row">
+            <span class="bar-label">{{ b.risk }}</span>
+            <div class="bar-track"><div class="bar-fill" [style.width.%]="b.pct" [style.background]="b.color"></div></div>
+            <span class="bar-count num">{{ b.count }}</span>
+          </div>
+        }
+      </div>
+    }
+  </div>
+
+  <div class="card card-pad">
+    <h2 class="card-title">Score of the last audits</h2>
     @if (trend().length === 0) {
       <p class="muted">Run an audit to see the trend.</p>
     } @else {
-      <svg viewBox="0 0 360 130" class="trend" role="img" aria-label="Warnings of the last audits">
+      <svg viewBox="0 0 360 130" class="trend" role="img" aria-label="Security score of the last audits">
         <line x1="0" y1="110" x2="360" y2="110" style="stroke: var(--border)" />
         @for (b of trend(); track $index) {
-          <rect [attr.x]="b.x" [attr.y]="b.y" width="26" [attr.height]="b.h" rx="4" class="bar">
+          <rect [attr.x]="b.x" [attr.y]="b.y" width="26" [attr.height]="b.h" rx="4" [style.fill]="b.color">
             <title>{{ b.tip }}</title>
           </rect>
-          <text [attr.x]="b.x + 13" [attr.y]="b.y - 5" text-anchor="middle" class="bar-value">{{ b.warn }}</text>
+          <text [attr.x]="b.x + 13" [attr.y]="b.y - 5" text-anchor="middle" class="bar-value">{{ b.score }}</text>
         }
       </svg>
-      <p class="muted small">Last {{ trend().length }} audits, oldest on the left.</p>
+      <p class="muted small">Last {{ trend().length }} audits, oldest on the left. Hover a bar for details.</p>
     }
   </div>
 </section>
 
-<h2 class="section-title">Recent audits</h2>
-
-@if (recent().length === 0) {
-  <div class="empty">
-    No audit yet. Go to <a routerLink="/machines">Machines</a> and run one.
-  </div>
-} @else {
-  @for (r of recent(); track r.id) {
-    <div class="row">
-      <strong>{{ r.machineName }}</strong>
-      <span class="ok">{{ r.ok }} OK</span>
-      <span class="warn-text">{{ r.warn }} WARN</span>
-      <span class="muted">{{ r.unverifiable }} UNVERIFIABLE</span>
-      <span class="date">{{ r.date }}</span>
-    </div>
+<section class="card card-pad recent">
+  <h2 class="card-title">Recent audits</h2>
+  @if (recent().length === 0) {
+    <p class="muted">No audit yet. Go to <a routerLink="/machines">Machines</a> and run one.</p>
+  } @else {
+    @for (r of recent(); track r.id) {
+      <div class="row">
+        <strong class="r-name">{{ r.machineName }}</strong>
+        <app-score-ring [score]="r.score" [size]="34" />
+        <span class="c-ok num">{{ r.ok }} OK</span>
+        <span class="c-warn num">{{ r.warn }} WARN</span>
+        <span class="muted num">{{ r.unverifiable }} UNVERIFIABLE</span>
+        <span class="date small muted" [title]="(r.date | date: 'medium') ?? ''">{{ r.date | timeAgo }}</span>
+        <a class="btn btn-ghost btn-sm" [routerLink]="['/history', r.id]">View</a>
+      </div>
+    }
   }
-}
+</section>

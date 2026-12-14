@@ -14,7 +14,7 @@ A **read-only** security auditor for Linux systems, with an Angular dashboard.
 |---|---|
 | Test VMs (VM-A hardened, VM-B risky) | done (see `vm/test-plan.md`) |
 | Controls catalog (12 controls) | done (see `docs/controls.md`) |
-| Angular dashboard (`frontend/`) | done, runs on **simulated** audit data |
+| Angular dashboard (`frontend/`) | done (v0.2), runs on **simulated** audit data |
 | Auditor (`auditor/`) | skeleton only: OS and privilege detection |
 | Backend (`backend/`) | not started |
 
@@ -62,8 +62,26 @@ chmod +x auditor/linuxguard.sh
 
 ## Dashboard pages
 
-- **Overview**: counters, status donut, warnings trend, recent audits
-- **Machines**: register VMs, Test SSH, Audit, batch audit
-- **Audit history** and **audit detail**: controls sorted by priority, filters
-- **Compare**: improved / regressed controls between two audits
-- Light and dark theme, responsive layout, keyboard focus styles
+- **Overview**: KPI cards, machine posture with security scores, priority findings,
+  status donut, warnings by risk, score trend, recent audits, "Audit all machines"
+- **Machines**: search, select all, SSH status pills, per-machine score and last audit
+  time, Test SSH, Audit, batch audit, progress bar while auditing
+- **Audit history**: filter by machine, scores, link to each report, clear history
+- **Audit report**: score ring and grade, warnings by risk, filters, recommendations,
+  export to **Markdown** and **JSON**, **print** layout
+- **Compare**: score before/after with the delta, improved / regressed controls,
+  one click to compare the two latest audits of a machine
+
+## Design
+
+- Small design system in `src/styles.scss` (tokens, buttons, cards, inputs) and shared
+  components in `src/app/shared/` (icons, score ring, badges, page header)
+- Light and dark theme, responsive layout with a mobile drawer, keyboard focus styles,
+  skip link, reduced-motion support, print stylesheet, per-page titles
+
+## Security score
+
+Each audit gets a score out of 100: 100 minus 12 per HIGH warning, 6 per MEDIUM,
+2 per LOW (INFO costs nothing). An UNVERIFIABLE control costs half of a warning.
+Grades: Good 90+, Fair 70+, Poor 50+, Critical below 50.
+Test VMs: VM-A scores 94 (Good), VM-B scores 38 (Critical).

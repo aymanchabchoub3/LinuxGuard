@@ -1,27 +1,44 @@
 <div class="layout">
   <a class="skip" href="#main">Skip to content</a>
 
-  <aside class="sidebar">
+  <header class="topbar">
+    <span class="brand-mini"><app-icon name="shield" [size]="22" /> LinuxGuard</span>
+    <button type="button" class="btn btn-ghost btn-icon" (click)="menuOpen.set(!menuOpen())"
+            [attr.aria-expanded]="menuOpen()" aria-controls="sidebar" aria-label="Toggle menu">
+      <app-icon [name]="menuOpen() ? 'x' : 'menu'" />
+    </button>
+  </header>
+
+  @if (menuOpen()) {
+    <div class="scrim" (click)="menuOpen.set(false)"></div>
+  }
+
+  <aside id="sidebar" class="sidebar" [class.open]="menuOpen()">
     <div class="brand">
-      <span class="brand-name">LinuxGuard</span>
-      <span class="brand-sub">SECURITY CENTER</span>
+      <span class="logo"><app-icon name="shield" [size]="22" /></span>
+      <span class="brand-text">
+        <span class="brand-name">LinuxGuard</span>
+        <span class="brand-sub">Security Center</span>
+      </span>
     </div>
 
     <nav aria-label="Main">
       @for (item of navItems; track item.path) {
-        <a [routerLink]="item.path" routerLinkActive="active" class="nav-link">
-          {{ item.label }}
+        <a [routerLink]="item.path" routerLinkActive="active" class="nav-link" (click)="menuOpen.set(false)">
+          <app-icon [name]="item.icon" [size]="18" />
+          <span>{{ item.label }}</span>
         </a>
       }
     </nav>
 
     <div class="sidebar-footer">
-      <button type="button" class="theme-btn" (click)="themeService.toggle()"
+      <div class="mode"><app-icon name="lock" [size]="14" /> Read-only · Agentless SSH</div>
+      <button type="button" class="btn btn-ghost btn-sm theme-btn" (click)="themeService.toggle()"
               [attr.aria-label]="'Switch to ' + (themeService.theme() === 'dark' ? 'light' : 'dark') + ' theme'">
-        {{ themeService.theme() === 'dark' ? '☀ Light theme' : '☾ Dark theme' }}
+        <app-icon [name]="themeService.theme() === 'dark' ? 'sun' : 'moon'" [size]="16" />
+        {{ themeService.theme() === 'dark' ? 'Light theme' : 'Dark theme' }}
       </button>
-      <span>Read-only · Agentless SSH</span>
-      <span>Windows dashboard</span>
+      <span class="version">v0.2.0 · Ubuntu 26.04 LTS</span>
     </div>
   </aside>
 
