@@ -46,3 +46,13 @@
   background: var(--bg); color: var(--muted); font-size: 12px; overflow-x: auto;
 }
 .empty { padding: 32px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+
+.print-brand { display: none; }
+@media print {
+  .print-brand {
+    display: flex; align-items: center; gap: 16px; margin-bottom: 20px;
+    padding-bottom: 14px; border-bottom: 1px solid var(--border);
+    img { height: 56px; width: auto; }
+    span { font-size: 14px; font-weight: 600; color: var(--muted); }
+  }
+}

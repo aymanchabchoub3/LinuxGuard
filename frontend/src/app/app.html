@@ -2,7 +2,10 @@
   <a class="skip" href="#main">Skip to content</a>
 
   <header class="topbar">
-    <span class="brand-mini"><app-icon name="shield" [size]="22" /> LinuxGuard</span>
+    <span class="brand-mini">
+      <span class="logo-tile sm"><img src="logo-mark.png" alt="ENET'Com" width="34" height="23" /></span>
+      LinuxGuard
+    </span>
     <button type="button" class="btn btn-ghost btn-icon" (click)="menuOpen.set(!menuOpen())"
             [attr.aria-expanded]="menuOpen()" aria-controls="sidebar" aria-label="Toggle menu">
       <app-icon [name]="menuOpen() ? 'x' : 'menu'" />
@@ -15,7 +18,7 @@
 
   <aside id="sidebar" class="sidebar" [class.open]="menuOpen()">
     <div class="brand">
-      <span class="logo"><app-icon name="shield" [size]="22" /></span>
+      <span class="logo-tile"><img src="logo-mark.png" alt="ENET'Com" width="42" height="28" /></span>
       <span class="brand-text">
         <span class="brand-name">LinuxGuard</span>
         <span class="brand-sub">Security Center</span>

@@ -16,11 +16,13 @@
 }
 
 .brand { display: flex; align-items: center; gap: 12px; padding: 0 8px 28px; }
-.logo {
-  display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px;
-  color: var(--on-accent);
-  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 60%, #0a5c4d));
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 30%, transparent);
+.logo-tile {
+  display: grid; place-items: center; flex: none;
+  width: 58px; height: 44px; border-radius: 12px;
+  background: #fff; border: 1px solid var(--border);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  img { display: block; width: 42px; height: auto; }
+  &.sm { width: 46px; height: 36px; border-radius: 10px; img { width: 34px; } }
 }
 .brand-text { display: flex; flex-direction: column; line-height: 1.2; }
 .brand-name { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
@@ -67,7 +69,7 @@ nav { display: flex; flex-direction: column; gap: 4px; }
     display: flex; align-items: center; justify-content: space-between;
     padding: 10px 16px; background: var(--sidebar); border-bottom: 1px solid var(--border);
   }
-  .brand-mini { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; color: var(--accent); }
+  .brand-mini { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; }
   .scrim { display: block; position: fixed; inset: 0; z-index: 30; background: var(--backdrop); }
   .sidebar {
     position: fixed; inset: 0 auto 0 0; z-index: 40; width: 280px;

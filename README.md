@@ -76,6 +76,8 @@ chmod +x auditor/linuxguard.sh
 
 - Small design system in `src/styles.scss` (tokens, buttons, cards, inputs) and shared
   components in `src/app/shared/` (icons, score ring, badges, page header)
+- ENET'Com logo in the sidebar, mobile top bar, favicon and printed reports
+  (files in `frontend/public/`: `logo-mark.png`, `logo-full.png`, `favicon.png`)
 - Light and dark theme, responsive layout with a mobile drawer, keyboard focus styles,
   skip link, reduced-motion support, print stylesheet, per-page titles
 
