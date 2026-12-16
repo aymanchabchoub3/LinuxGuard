@@ -20,9 +20,62 @@
 # Rule from the catalog: files in sshd_config.d are read first, then
 # sshd_config, and the FIRST value found wins. If nobody sets it, the DEFAULT
 # is used. Returns 1 (failure) if no configuration file could be read at all.
+
+# Cached effective SSH configuration.
+SSH_EFFECTIVE_CONFIG=""
+SSH_CONFIG_SOURCE=""
+
+# Load the effective configuration using OpenSSH itself.
+# This command does not start or modify the SSH service.
+load_ssh_config() {
+    SSH_EFFECTIVE_CONFIG=""
+    SSH_CONFIG_SOURCE=""
+
+    # Keep fixture audits isolated from the host system.
+    if [ -n "${ROOT_PREFIX%/}" ]; then
+        SSH_CONFIG_SOURCE="fixture"
+        return 0
+    fi
+
+    if [ ! -x /usr/sbin/sshd ]; then
+        SSH_CONFIG_SOURCE="unavailable"
+        return 1
+    fi
+
+    if SSH_EFFECTIVE_CONFIG=$(/usr/sbin/sshd -T 2>/dev/null) &&
+       [ -n "$SSH_EFFECTIVE_CONFIG" ]; then
+        SSH_CONFIG_SOURCE="sshd -T"
+        return 0
+    fi
+
+    SSH_CONFIG_SOURCE="unavailable"
+    return 1
+}
+
 get_ssh_value() {
     local directive="$1" default="$2"    # the two arguments given to the function
     local main dir f value found=0       # found=0 means "no readable file yet"
+
+    # Use OpenSSH's effective configuration on real systems.
+    if [ "$SSH_CONFIG_SOURCE" = "sshd -T" ]; then
+        value=$(printf '%s\n' "$SSH_EFFECTIVE_CONFIG" |
+            awk -v key="$directive" '
+                BEGIN { key = tolower(key) }
+                tolower($1) == key {
+                    print tolower($2)
+                    exit
+                }
+            ')
+
+        [ -n "$value" ] || return 1
+        printf '%s\n' "$value"
+        return 0
+    fi
+
+    # Do not guess effective settings when native evaluation fails.
+    if [ "$SSH_CONFIG_SOURCE" != "fixture" ]; then
+        return 1
+    fi
 
     main="${ROOT_PREFIX%/}/etc/ssh/sshd_config"      # main configuration file
     dir="${ROOT_PREFIX%/}/etc/ssh/sshd_config.d"     # folder with extra .conf files
@@ -59,27 +112,64 @@ get_ssh_value() {
 # Looks up the DIRECTIVE. If its value equals BAD_VALUE the result is WARN,
 # otherwise OK. If the config cannot be read, the result is UNVERIFIABLE.
 # The title, the risk and the advice come from the control table in common.sh.
+
 check_ssh() {
     local id="$1" directive="$2" default="$3" bad="$4"
-    local value                           # will hold the value found
+    local value evidence
 
-    # If get_ssh_value fails (returns 1), report UNVERIFIABLE and stop
     if ! value=$(get_ssh_value "$directive" "$default"); then
-        record_result "$id" "UNVERIFIABLE" "cannot read the SSH configuration"
+        record_result "$id" "UNVERIFIABLE" \
+            "cannot evaluate the effective SSH configuration" \
+            "source=${SSH_CONFIG_SOURCE}; check permissions and SSH configuration"
         return
     fi
 
-    if [ "$value" = "$bad" ]; then        # the dangerous value was found
-        record_result "$id" "WARN" "$directive is '$value'" "$directive=$value"
-    else                                  # any other value is acceptable
-        record_result "$id" "OK" "$directive is '$value'" "$directive=$value"
+    evidence="$directive=$value; source=${SSH_CONFIG_SOURCE}"
+
+    if [ "$SSH_CONFIG_SOURCE" = "sshd -T" ]; then
+        evidence+="; scope=global configuration"
+    fi
+
+    # Validate the setting before assigning a status.
+    case "$directive:$value" in
+        PermitRootLogin:yes|\
+        PermitRootLogin:no|\
+        PermitRootLogin:prohibit-password|\
+        PermitRootLogin:without-password|\
+        PermitRootLogin:forced-commands-only|\
+        PasswordAuthentication:yes|\
+        PasswordAuthentication:no|\
+        PermitEmptyPasswords:yes|\
+        PermitEmptyPasswords:no|\
+        X11Forwarding:yes|\
+        X11Forwarding:no)
+            ;;
+        *)
+            record_result "$id" "UNVERIFIABLE" \
+                "$directive has an unexpected value '$value'" \
+                "$evidence"
+            return
+            ;;
+    esac
+
+    if [ "$value" = "$bad" ]; then
+        record_result "$id" "WARN" \
+            "$directive is '$value'" "$evidence"
+    else
+        record_result "$id" "OK" \
+            "$directive is '$value'" "$evidence"
     fi
 }
 
+
 # run_ssh_module: runs the four SSH controls of the catalog
+
 run_ssh_module() {
-    check_ssh "SSH-001" "PermitRootLogin"        "prohibit-password" "yes"   # root login
-    check_ssh "SSH-002" "PasswordAuthentication" "yes"               "yes"   # password login
-    check_ssh "SSH-003" "PermitEmptyPasswords"   "no"                "yes"   # empty passwords
-    check_ssh "SSH-004" "X11Forwarding"          "no"                "yes"   # graphical forwarding
+    # Load configuration once before running the controls.
+    load_ssh_config || true
+
+    check_ssh "SSH-001" "PermitRootLogin"        "prohibit-password" "yes"
+    check_ssh "SSH-002" "PasswordAuthentication" "yes"               "yes"
+    check_ssh "SSH-003" "PermitEmptyPasswords"   "no"                "yes"
+    check_ssh "SSH-004" "X11Forwarding"          "no"                "yes"
 }
