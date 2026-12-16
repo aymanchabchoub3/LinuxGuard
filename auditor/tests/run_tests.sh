@@ -49,7 +49,29 @@ status_of() {
         found && /"status"/ { print $2; exit }
     ' "$2" | tr -d '",'
 }
+field_of() {
+    python3 - "$1" "$2" "$3" <<'PY'
+import json
+import sys
 
+control_id, field, report = sys.argv[1:]
+
+with open(report) as file:
+    data = json.load(file)
+
+for control in data["controls"]:
+    if control["id"] == control_id:
+        print(control.get(field, ""))
+        break
+PY
+}
+check_contains() {
+    if [[ "$3" == *"$2"* ]]; then
+        check "$1" "found" "found"
+    else
+        check "$1" "found" "missing: $2"
+    fi
+}
 # ---- 1. fake commands ----------------------------------------------------------
 # A fake "ss" that prints a fixed list of listening ports (same format as the real one)
 mkdir -p "$TMP/bin-clean" "$TMP/bin-risky"        # one folder of fake commands per scenario
@@ -66,7 +88,8 @@ chmod +x "$TMP"/bin-*/*                           # make the fake commands runna
 # CLEAN system
 C="$TMP/clean"                                    # folder that plays the role of "/"
 mkdir -p "$C/etc/ssh/sshd_config.d"               # fake /etc/ssh/sshd_config.d
-printf 'PRETTY_NAME="Fake Ubuntu"\n' > "$C/etc/os-release"
+printf 'PRETTY_NAME="Fake Ubuntu"\nVERSION="99.99"\n' \
+    > "$C/etc/os-release"
 printf 'root:x:0:0:root:/root:/bin/bash\nadmin:x:1000:1000::/home/admin:/bin/bash\n' > "$C/etc/passwd"
 printf 'root:!:19000:0:99999:7:::\n' > "$C/etc/shadow"
 chmod 640 "$C/etc/shadow"                         # safe permissions
@@ -160,7 +183,184 @@ if command -v python3 >/dev/null 2>&1; then       # only if python3 is installed
 else
     echo "SKIP: python3 not installed, JSON validity not tested"
 fi
+echo
+echo "--- regression: LinuxGuard version"
 
+VERSION_ACTUAL=$(python3 -c \
+    'import json,sys; print(json.load(open(sys.argv[1]))["version"])' \
+    "$RC")
+
+check "correct LinuxGuard version" "0.2.0" "$VERSION_ACTUAL"
+
+
+echo
+echo "--- regression: network address classification"
+
+mkdir -p "$TMP/bin-network"
+
+cat > "$TMP/bin-network/ss" <<'EOF'
+#!/bin/sh
+echo 'tcp LISTEN 0 128 0.0.0.0:22 0.0.0.0:* users:(("sshd",pid=100,fd=3))'
+echo 'tcp LISTEN 0 128 127.0.0.1:631 0.0.0.0:* users:(("cupsd",pid=101,fd=3))'
+echo 'tcp LISTEN 0 128 [::1]:5432 [::]:* users:(("postgres",pid=102,fd=3))'
+echo 'udp UNCONN 0 0 224.0.0.251:5353 0.0.0.0:* users:(("avahi",pid=103,fd=3))'
+echo 'udp UNCONN 0 0 [ff02::fb]:5353 [::]:* users:(("mdns",pid=104,fd=3))'
+echo 'tcp LISTEN 0 128 192.168.1.10:8080 0.0.0.0:* users:(("python3",pid=105,fd=3))'
+EOF
+
+chmod +x "$TMP/bin-network/ss"
+
+PATH="$TMP/bin-network:$TMP/bin-clean:$PATH" \
+    "$AUDITOR" --root "$C" --output "$TMP/out-network" \
+    > "$TMP/screen-network.txt" 2>&1
+
+RN="$TMP/out-network/report.json"
+
+if [ "$(id -u)" -eq 0 ]; then
+    NETWORK_FINDING=$(field_of NET-002 finding "$RN")
+
+    check_contains "IPv4 wildcard" \
+        "sshd tcp/22 (all interfaces)" "$NETWORK_FINDING"
+
+    check_contains "IPv4 loopback" \
+        "cupsd tcp/631 (local only)" "$NETWORK_FINDING"
+
+    check_contains "IPv6 loopback" \
+        "postgres tcp/5432 (local only)" "$NETWORK_FINDING"
+
+    check_contains "IPv4 multicast" \
+        "avahi udp/5353 (multicast)" "$NETWORK_FINDING"
+
+    check_contains "IPv6 multicast" \
+        "mdns udp/5353 (multicast)" "$NETWORK_FINDING"
+
+    check_contains "specific interface" \
+        "python3 tcp/8080 (specific interface)" "$NETWORK_FINDING"
+else
+    for scope in "IPv4 wildcard" "IPv4 loopback" \
+        "IPv6 loopback" "IPv4 multicast" \
+        "IPv6 multicast" "specific interface"; do
+
+        check "$scope: restricted without root" \
+            "UNVERIFIABLE" "$(status_of NET-002 "$RN")"
+    done
+fi
+echo
+echo "--- regression: incomplete SUID scans"
+
+mkdir -p "$TMP/bin-incomplete"
+
+cat > "$TMP/bin-incomplete/find" <<'EOF'
+#!/bin/sh
+exit 1
+EOF
+
+chmod +x "$TMP/bin-incomplete/find"
+
+PATH="$TMP/bin-incomplete:$TMP/bin-clean:$PATH" \
+    "$AUDITOR" --root "$C" --output "$TMP/out-incomplete" \
+    > "$TMP/screen-incomplete.txt" 2>&1
+
+RI="$TMP/out-incomplete/report.json"
+
+check "incomplete SUID scan status" \
+    "UNVERIFIABLE" "$(status_of USR-005 "$RI")"
+
+check_contains "incomplete SUID scan finding" \
+    "SUID scan incomplete" "$(field_of USR-005 finding "$RI")"
+
+check_contains "incomplete SUID scan evidence" \
+    "1 incomplete folder scan(s)" \
+    "$(field_of USR-005 evidence "$RI")"
+echo
+echo "--- regression: SSH configuration validation"
+
+S="$TMP/ssh-validation"
+
+mkdir -p "$S/etc/ssh"
+
+printf '%s\n' \
+    'pErMiTrOoTlOgIn NO' \
+    'PasswordAuthentication invalid' \
+    'X11Forwarding NO' \
+    > "$S/etc/ssh/sshd_config"
+
+PATH="$TMP/bin-clean:$PATH" \
+    "$AUDITOR" --root "$S" --output "$TMP/out-ssh-validation" \
+    > "$TMP/screen-ssh-validation.txt" 2>&1
+
+RS="$TMP/out-ssh-validation/report.json"
+
+check "SSH mixed-case directive" \
+    "OK" "$(status_of SSH-001 "$RS")"
+
+check "SSH invalid configuration value" \
+    "UNVERIFIABLE" "$(status_of SSH-002 "$RS")"
+
+check "SSH uppercase configuration value" \
+    "OK" "$(status_of SSH-004 "$RS")"
+echo
+echo "--- regression: automatic audit history"
+
+H="$TMP/history"
+mkdir -p "$H"
+
+(
+    cd "$H" || exit 1
+
+    PATH="$TMP/bin-clean:$PATH" \
+        "$AUDITOR" --root "$C" > "$TMP/history-first.txt" 2>&1
+)
+
+FIRST_REPORT=$(find "$H/output" -type f \
+    -name report.json -print -quit)
+
+FIRST_HASH="missing"
+
+if [ -f "$FIRST_REPORT" ]; then
+    FIRST_HASH=$(sha256sum < "$FIRST_REPORT")
+fi
+
+(
+    cd "$H" || exit 1
+
+    PATH="$TMP/bin-clean:$PATH" \
+        "$AUDITOR" --root "$C" > "$TMP/history-second.txt" 2>&1
+)
+
+REPORT_COUNT=$(find "$H/output" -type f \
+    -name report.json | wc -l)
+
+check "two automatic reports created" "2" "$REPORT_COUNT"
+
+if [ -f "$FIRST_REPORT" ]; then
+    check "first report preserved" \
+        "$FIRST_HASH" "$(sha256sum < "$FIRST_REPORT")"
+
+    check "private report permissions" \
+        "600" "$(stat -c '%a' "$FIRST_REPORT")"
+
+    check "private audit directory permissions" \
+        "700" "$(stat -c '%a' "$(dirname "$FIRST_REPORT")")"
+else
+    check "first report preserved" "exists" "missing"
+    check "private report permissions" "600" "missing"
+    check "private audit directory permissions" "700" "missing"
+fi
+
+VALID_REPORTS=0
+
+while IFS= read -r report; do
+    if python3 -c \
+        'import json,sys; json.load(open(sys.argv[1]))' \
+        "$report" 2>/dev/null; then
+
+        VALID_REPORTS=$((VALID_REPORTS + 1))
+    fi
+done < <(find "$H/output" -type f -name report.json)
+
+check "automatic reports contain valid JSON" \
+    "2" "$VALID_REPORTS"
 # ---- 7. final result -----------------------------------------------------------
 echo
 echo "Result: ${PASS} passed, ${FAIL} failed"
