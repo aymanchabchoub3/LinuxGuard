@@ -1,0 +1,21 @@
+services:
+  linuxguard:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: linuxguard:0.4.0
+    container_name: linuxguard
+    ports:
+      - "127.0.0.1:8080:8000"
+    volumes:
+      - linuxguard-data:/app/data
+      - /home/kali/.ssh/linuxguard_ed25519:/home/linuxguard/.ssh/linuxguard_ed25519:ro
+      - /home/kali/.ssh/known_hosts:/home/linuxguard/.ssh/known_hosts:ro
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  linuxguard-data:

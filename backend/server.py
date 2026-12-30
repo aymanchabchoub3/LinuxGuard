@@ -409,14 +409,15 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description="LinuxGuard local dashboard server")
     parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--data", type=Path, default=ROOT / "output" / "backend")
     parser.add_argument("--static", type=Path, default=ROOT / "frontend" / "dist" / "frontend" / "browser")
     args = parser.parse_args()
     if os.geteuid() == 0:
         parser.error("Do not run the web server with sudo. Use the optional installed audit helper.")
     os.umask(0o077)
-    server = Server(("127.0.0.1", args.port), Store(args.data), args.static)
-    print(f"LinuxGuard ready: http://127.0.0.1:{args.port}", flush=True)
+    server = Server((args.host, args.port), Store(args.data), args.static)
+    print(f"LinuxGuard ready: http://{args.host}:{args.port}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
