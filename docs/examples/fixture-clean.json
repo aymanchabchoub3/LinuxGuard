@@ -1,0 +1,135 @@
+{
+  "tool": "LinuxGuard",
+  "version": "0.4.0",
+  "generated_at": "2026-12-30T12:56:55Z",
+  "host": "fixture-clean",
+  "system": "Simulated test fixture (not a real VM)",
+  "privileges": "simulated privilege branch",
+  "summary": {
+    "ok": 12,
+    "warn": 0,
+    "unverifiable": 0
+  },
+  "controls": [
+    {
+      "id": "USR-001",
+      "module": "users",
+      "title": "Only root has UID 0",
+      "status": "OK",
+      "risk": "HIGH",
+      "finding": "only root has UID 0",
+      "recommendation": "Investigate every extra UID 0 account, then remove it or give it a normal UID.",
+      "evidence": "UID 0 accounts: root"
+    },
+    {
+      "id": "USR-002",
+      "module": "users",
+      "title": "/etc/shadow permissions",
+      "status": "OK",
+      "risk": "HIGH",
+      "finding": "/etc/shadow has safe permissions (mode 640)",
+      "recommendation": "Restrict the file to 640 root:shadow so users cannot read password hashes.",
+      "evidence": "mode=640 owner=root"
+    },
+    {
+      "id": "USR-003",
+      "module": "users",
+      "title": "/etc/passwd permissions",
+      "status": "OK",
+      "risk": "MEDIUM",
+      "finding": "/etc/passwd has safe permissions (mode 644)",
+      "recommendation": "The file should be 644 and owned by root.",
+      "evidence": "mode=644 owner=root"
+    },
+    {
+      "id": "USR-004",
+      "module": "users",
+      "title": "/etc/sudoers permissions",
+      "status": "OK",
+      "risk": "HIGH",
+      "finding": "/etc/sudoers has safe permissions (mode 440)",
+      "recommendation": "The file should be 440 and owned by root.",
+      "evidence": "mode=440 owner=root"
+    },
+    {
+      "id": "USR-005",
+      "module": "users",
+      "title": "SUID binaries",
+      "status": "OK",
+      "risk": "MEDIUM",
+      "finding": "only standard or package-owned SUID files (1 found)",
+      "recommendation": "Review any SUID file that is not part of a standard package.",
+      "evidence": "searched 1 folder(s), 1 SUID file(s), 0 extra package-owned file(s), 0 incomplete folder scan(s)"
+    },
+    {
+      "id": "SSH-001",
+      "module": "ssh",
+      "title": "Root login over SSH",
+      "status": "OK",
+      "risk": "HIGH",
+      "finding": "PermitRootLogin is 'no'",
+      "recommendation": "Set \"PermitRootLogin no\", check that a normal admin account can log in, then reload SSH.",
+      "evidence": "PermitRootLogin=no; source=fixture"
+    },
+    {
+      "id": "SSH-002",
+      "module": "ssh",
+      "title": "Password authentication",
+      "status": "OK",
+      "risk": "MEDIUM",
+      "finding": "PasswordAuthentication is 'no'",
+      "recommendation": "Set up SSH keys first, then set \"PasswordAuthentication no\".",
+      "evidence": "PasswordAuthentication=no; source=fixture"
+    },
+    {
+      "id": "SSH-003",
+      "module": "ssh",
+      "title": "Empty passwords",
+      "status": "OK",
+      "risk": "HIGH",
+      "finding": "PermitEmptyPasswords is 'no'",
+      "recommendation": "Set \"PermitEmptyPasswords no\".",
+      "evidence": "PermitEmptyPasswords=no; source=fixture"
+    },
+    {
+      "id": "SSH-004",
+      "module": "ssh",
+      "title": "X11 forwarding",
+      "status": "OK",
+      "risk": "LOW",
+      "finding": "X11Forwarding is 'no'",
+      "recommendation": "Set \"X11Forwarding no\" unless graphical forwarding is needed.",
+      "evidence": "X11Forwarding=no; source=fixture"
+    },
+    {
+      "id": "NET-001",
+      "module": "network",
+      "title": "Ports exposed on all interfaces",
+      "status": "OK",
+      "risk": "MEDIUM",
+      "finding": "only expected ports (tcp/22)",
+      "recommendation": "Bind services to 127.0.0.1 when remote access is not needed, or block them with the firewall.",
+      "evidence": "listeners: tcp/22"
+    },
+    {
+      "id": "NET-002",
+      "module": "network",
+      "title": "Listening services review",
+      "status": "OK",
+      "risk": "INFO",
+      "finding": "sshd tcp/22 (all interfaces)",
+      "recommendation": "Run the audit as root to see which process owns each port.",
+      "evidence": "ss -tulnp (root)"
+    },
+    {
+      "id": "FW-001",
+      "module": "firewall",
+      "title": "Firewall active",
+      "status": "OK",
+      "risk": "HIGH",
+      "finding": "ufw is active, incoming traffic denied by default",
+      "recommendation": "Allow SSH first, then enable the firewall (for example with UFW).",
+      "evidence": "tool=ufw"
+    }
+  ]
+}

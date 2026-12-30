@@ -18,6 +18,7 @@ export class AuditHistory {
   readonly store = inject(MachinesStore);
 
   readonly machineFilter = signal('');
+  readonly privilegeFilter = signal('');
   readonly confirmClear = signal(false);
 
   readonly machineOptions = computed(() => {
@@ -28,7 +29,8 @@ export class AuditHistory {
 
   readonly rows = computed(() => {
     const f = this.machineFilter();
-    return f ? this.store.history().filter(r => r.machineId === f) : this.store.history();
+    const p = this.privilegeFilter();
+    return this.store.history().filter(r => (!f || r.machineId === f) && (!p || r.privileges === p));
   });
 
   grade(score: number) {
@@ -42,6 +44,7 @@ export class AuditHistory {
   clear(): void {
     this.store.clearHistory();
     this.machineFilter.set('');
+    this.privilegeFilter.set('');
     this.confirmClear.set(false);
   }
 }

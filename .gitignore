@@ -1,34 +1,29 @@
-# Generated reports
+# Runtime reports, database and credentials
 output/
 auditor/report/*
 !auditor/report/.gitkeep
-
-# Python
-__pycache__/
-*.pyc
-.venv/
-venv/
-# Node / Angular
-node_modules/
-dist/
-.angular/
-build/
-
-# Editor files
-.vscode/
-
-#Environment variables and secrets
 .env
 .env.*
 !.env.example
 *.pem
 *.key
-Logs
+*.sqlite3
+*.sqlite3-*
 *.log
-#IDE and operating system
+
+# Python / Angular
+__pycache__/
+*.pyc
+.venv/
+venv/
+node_modules/
+dist/
+.angular/
+build/
+
+# Editor and VM images
 .vscode/
 .DS_Store
-#Virtual machine images
 *.iso
 *.vdi
 *.vmdk

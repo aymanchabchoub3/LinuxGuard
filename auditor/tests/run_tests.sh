@@ -18,13 +18,16 @@
 #   It prints PASS or FAIL for each check, and exits with an error if any failed.
 # =============================================================================
 
-set -u                                            # error if a variable is used before being set
+set -u
+set -o pipefail                                            # error if a variable is used before being set
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"   # folder of this test file
 AUDITOR="${HERE}/../linuxguard.sh"                # the program we are testing
 
-TMP="$(mktemp -d)"                                # create a private temporary folder
+TMP="$(mktemp -d)" || exit 1                                # create a private temporary folder
 trap 'rm -rf "$TMP"' EXIT                         # delete it automatically when the test ends
+
+command -v python3 >/dev/null || { echo "python3 required for tests" >&2; exit 1; }
 
 PASS=0                                            # counter of successful checks
 FAIL=0                                            # counter of failed checks
@@ -49,29 +52,7 @@ status_of() {
         found && /"status"/ { print $2; exit }
     ' "$2" | tr -d '",'
 }
-field_of() {
-    python3 - "$1" "$2" "$3" <<'PY'
-import json
-import sys
 
-control_id, field, report = sys.argv[1:]
-
-with open(report) as file:
-    data = json.load(file)
-
-for control in data["controls"]:
-    if control["id"] == control_id:
-        print(control.get(field, ""))
-        break
-PY
-}
-check_contains() {
-    if [[ "$3" == *"$2"* ]]; then
-        check "$1" "found" "found"
-    else
-        check "$1" "found" "missing: $2"
-    fi
-}
 # ---- 1. fake commands ----------------------------------------------------------
 # A fake "ss" that prints a fixed list of listening ports (same format as the real one)
 mkdir -p "$TMP/bin-clean" "$TMP/bin-risky"        # one folder of fake commands per scenario
@@ -88,8 +69,7 @@ chmod +x "$TMP"/bin-*/*                           # make the fake commands runna
 # CLEAN system
 C="$TMP/clean"                                    # folder that plays the role of "/"
 mkdir -p "$C/etc/ssh/sshd_config.d"               # fake /etc/ssh/sshd_config.d
-printf 'PRETTY_NAME="Fake Ubuntu"\nVERSION="99.99"\n' \
-    > "$C/etc/os-release"
+printf 'PRETTY_NAME="Fake Ubuntu"\nVERSION="99.99"\n' > "$C/etc/os-release"
 printf 'root:x:0:0:root:/root:/bin/bash\nadmin:x:1000:1000::/home/admin:/bin/bash\n' > "$C/etc/passwd"
 printf 'root:!:19000:0:99999:7:::\n' > "$C/etc/shadow"
 chmod 640 "$C/etc/shadow"                         # safe permissions
@@ -146,7 +126,7 @@ BEFORE="$(snapshot "$R")"                         # photo of the risky system be
 # PATH="folder:$PATH" puts our fake commands first, so the program finds them first
 PATH="$TMP/bin-clean:$PATH" "$AUDITOR" --root "$C" --output "$TMP/out-clean" > "$TMP/screen-clean.txt" 2>&1
 PATH="$TMP/bin-risky:$PATH" "$AUDITOR" --root "$R" --output "$TMP/out-risky" > "$TMP/screen-risky.txt" 2>&1
-"$AUDITOR" --root "$E" --output "$TMP/out-empty" > "$TMP/screen-empty.txt" 2>&1
+PATH="$TMP/bin-clean:$PATH" "$AUDITOR" --root "$E" --output "$TMP/out-empty" > "$TMP/screen-empty.txt" 2>&1
 
 # ---- 6. compare real answers with expected answers -----------------------------
 RC="$TMP/out-clean/report.json"                   # shortcuts to the three reports
@@ -183,185 +163,154 @@ if command -v python3 >/dev/null 2>&1; then       # only if python3 is installed
 else
     echo "SKIP: python3 not installed, JSON validity not tested"
 fi
-echo
-echo "--- regression: LinuxGuard version"
-
-VERSION_ACTUAL=$(python3 -c \
-    'import json,sys; print(json.load(open(sys.argv[1]))["version"])' \
-    "$RC")
-
-check "correct LinuxGuard version" "0.2.0" "$VERSION_ACTUAL"
 
 
-echo
-echo "--- regression: network address classification"
+field_of() {
+    python3 - "$1" "$2" "$3" <<'PY'
+import json, sys
+control, field, path = sys.argv[1:]
+with open(path) as f:
+    data = json.load(f)
+print(next(c[field] for c in data["controls"] if c["id"] == control))
+PY
+}
+check_contains() {
+    if [[ "$3" == *"$2"* ]]; then
+        check "$1" found found
+    else
+        check "$1" found "missing: $2"
+    fi
+}
+run_fixture() {
+    local mock="$1" fixture="$2" dest="$3"
+    if ! PATH="$mock:$TMP/bin-clean:$PATH" "$AUDITOR" --root "$fixture" --output "$dest" > "$dest.log" 2>&1; then
+        cat "$dest.log" >&2
+        exit 1
+    fi
+}
 
+echo "--- regression: version"
+check "correct LinuxGuard version" "0.4.0" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$RC")"
+
+echo "--- regression: address classification"
 mkdir -p "$TMP/bin-network"
-
-cat > "$TMP/bin-network/ss" <<'EOF'
+cat > "$TMP/bin-network/ss" <<'MOCK'
 #!/bin/sh
-echo 'tcp LISTEN 0 128 0.0.0.0:22 0.0.0.0:* users:(("sshd",pid=100,fd=3))'
-echo 'tcp LISTEN 0 128 127.0.0.1:631 0.0.0.0:* users:(("cupsd",pid=101,fd=3))'
-echo 'tcp LISTEN 0 128 [::1]:5432 [::]:* users:(("postgres",pid=102,fd=3))'
-echo 'udp UNCONN 0 0 224.0.0.251:5353 0.0.0.0:* users:(("avahi",pid=103,fd=3))'
-echo 'udp UNCONN 0 0 [ff02::fb]:5353 [::]:* users:(("mdns",pid=104,fd=3))'
-echo 'tcp LISTEN 0 128 192.168.1.10:8080 0.0.0.0:* users:(("python3",pid=105,fd=3))'
-EOF
-
+cat <<'DATA'
+tcp LISTEN 0 128 0.0.0.0:22 0.0.0.0:* users:(("sshd",pid=100,fd=3))
+tcp LISTEN 0 128 127.0.0.1:631 0.0.0.0:* users:(("cupsd",pid=101,fd=3))
+tcp LISTEN 0 128 [::1]:5432 [::]:* users:(("postgres",pid=102,fd=3))
+udp UNCONN 0 0 224.0.0.251:5353 0.0.0.0:* users:(("avahi",pid=103,fd=3))
+udp UNCONN 0 0 [ff02::fb]:5353 [::]:* users:(("mdns",pid=104,fd=3))
+tcp LISTEN 0 128 192.168.1.10:8080 0.0.0.0:* users:(("python3",pid=105,fd=3))
+DATA
+MOCK
 chmod +x "$TMP/bin-network/ss"
-
-PATH="$TMP/bin-network:$TMP/bin-clean:$PATH" \
-    "$AUDITOR" --root "$C" --output "$TMP/out-network" \
-    > "$TMP/screen-network.txt" 2>&1
-
+run_fixture "$TMP/bin-network" "$C" "$TMP/out-network"
 RN="$TMP/out-network/report.json"
-
 if [ "$(id -u)" -eq 0 ]; then
-    NETWORK_FINDING=$(field_of NET-002 finding "$RN")
-
-    check_contains "IPv4 wildcard" \
-        "sshd tcp/22 (all interfaces)" "$NETWORK_FINDING"
-
-    check_contains "IPv4 loopback" \
-        "cupsd tcp/631 (local only)" "$NETWORK_FINDING"
-
-    check_contains "IPv6 loopback" \
-        "postgres tcp/5432 (local only)" "$NETWORK_FINDING"
-
-    check_contains "IPv4 multicast" \
-        "avahi udp/5353 (multicast)" "$NETWORK_FINDING"
-
-    check_contains "IPv6 multicast" \
-        "mdns udp/5353 (multicast)" "$NETWORK_FINDING"
-
-    check_contains "specific interface" \
-        "python3 tcp/8080 (specific interface)" "$NETWORK_FINDING"
+    finding=$(field_of NET-002 finding "$RN")
+    for expected in "sshd tcp/22 (all interfaces)" "cupsd tcp/631 (local only)" "postgres tcp/5432 (local only)" "avahi udp/5353 (multicast)" "mdns udp/5353 (multicast)" "python3 tcp/8080 (specific interface)"; do
+        check_contains "$expected" "$expected" "$finding"
+    done
 else
-    for scope in "IPv4 wildcard" "IPv4 loopback" \
-        "IPv6 loopback" "IPv4 multicast" \
-        "IPv6 multicast" "specific interface"; do
-
-        check "$scope: restricted without root" \
-            "UNVERIFIABLE" "$(status_of NET-002 "$RN")"
+    for scope in wildcard loopback ipv6-loopback multicast ipv6-multicast specific; do
+        check "$scope restricted without root" UNVERIFIABLE "$(status_of NET-002 "$RN")"
     done
 fi
-echo
-echo "--- regression: incomplete SUID scans"
 
+echo "--- regression: SUID incomplete"
 mkdir -p "$TMP/bin-incomplete"
-
-cat > "$TMP/bin-incomplete/find" <<'EOF'
-#!/bin/sh
-exit 1
-EOF
-
+printf '#!/bin/sh\nexit 1\n' > "$TMP/bin-incomplete/find"
 chmod +x "$TMP/bin-incomplete/find"
-
-PATH="$TMP/bin-incomplete:$TMP/bin-clean:$PATH" \
-    "$AUDITOR" --root "$C" --output "$TMP/out-incomplete" \
-    > "$TMP/screen-incomplete.txt" 2>&1
-
+run_fixture "$TMP/bin-incomplete" "$C" "$TMP/out-incomplete"
 RI="$TMP/out-incomplete/report.json"
+check "incomplete SUID status" UNVERIFIABLE "$(status_of USR-005 "$RI")"
+check_contains "incomplete SUID finding" "SUID scan incomplete" "$(field_of USR-005 finding "$RI")"
+check_contains "incomplete SUID evidence" "1 incomplete folder scan(s)" "$(field_of USR-005 evidence "$RI")"
 
-check "incomplete SUID scan status" \
-    "UNVERIFIABLE" "$(status_of USR-005 "$RI")"
-
-check_contains "incomplete SUID scan finding" \
-    "SUID scan incomplete" "$(field_of USR-005 finding "$RI")"
-
-check_contains "incomplete SUID scan evidence" \
-    "1 incomplete folder scan(s)" \
-    "$(field_of USR-005 evidence "$RI")"
-echo
-echo "--- regression: SSH configuration validation"
-
+echo "--- regression: SSH values"
 S="$TMP/ssh-validation"
-
 mkdir -p "$S/etc/ssh"
+printf '%s\n' 'pErMiTrOoTlOgIn NO' 'PasswordAuthentication invalid' 'X11Forwarding NO' > "$S/etc/ssh/sshd_config"
+run_fixture "$TMP/bin-clean" "$S" "$TMP/out-ssh"
+RS="$TMP/out-ssh/report.json"
+check "SSH mixed case" OK "$(status_of SSH-001 "$RS")"
+check "SSH invalid value" UNVERIFIABLE "$(status_of SSH-002 "$RS")"
+check "SSH uppercase value" OK "$(status_of SSH-004 "$RS")"
 
-printf '%s\n' \
-    'pErMiTrOoTlOgIn NO' \
-    'PasswordAuthentication invalid' \
-    'X11Forwarding NO' \
-    > "$S/etc/ssh/sshd_config"
-
-PATH="$TMP/bin-clean:$PATH" \
-    "$AUDITOR" --root "$S" --output "$TMP/out-ssh-validation" \
-    > "$TMP/screen-ssh-validation.txt" 2>&1
-
-RS="$TMP/out-ssh-validation/report.json"
-
-check "SSH mixed-case directive" \
-    "OK" "$(status_of SSH-001 "$RS")"
-
-check "SSH invalid configuration value" \
-    "UNVERIFIABLE" "$(status_of SSH-002 "$RS")"
-
-check "SSH uppercase configuration value" \
-    "OK" "$(status_of SSH-004 "$RS")"
-echo
-echo "--- regression: automatic audit history"
-
+echo "--- regression: report history"
 H="$TMP/history"
 mkdir -p "$H"
+(cd "$H" && PATH="$TMP/bin-clean:$PATH" "$AUDITOR" --root "$C" > "$TMP/history-first.txt") || exit 1
+first=$(find "$H/output" -name report.json -type f -print -quit)
+hash=$(sha256sum < "$first") || exit 1
+(cd "$H" && PATH="$TMP/bin-clean:$PATH" "$AUDITOR" --root "$C" > "$TMP/history-second.txt") || exit 1
+check "two reports" 2 "$(find "$H/output" -name report.json -type f | wc -l)"
+check "first report preserved" "$hash" "$(sha256sum < "$first")"
+check "private report" 600 "$(stat -c %a "$first")"
+check "private audit directory" 700 "$(stat -c %a "$(dirname "$first")")"
+check "valid reports" 2 "$(python3 - "$H" <<'PY'
+import json, pathlib, sys
+print(sum(len(json.loads(p.read_text())["controls"]) == 12 for p in pathlib.Path(sys.argv[1]).glob("output/*/report.json")))
+PY
+)"
 
-(
-    cd "$H" || exit 1
-
-    PATH="$TMP/bin-clean:$PATH" \
-        "$AUDITOR" --root "$C" > "$TMP/history-first.txt" 2>&1
-)
-
-FIRST_REPORT=$(find "$H/output" -type f \
-    -name report.json -print -quit)
-
-FIRST_HASH="missing"
-
-if [ -f "$FIRST_REPORT" ]; then
-    FIRST_HASH=$(sha256sum < "$FIRST_REPORT")
-fi
-
-(
-    cd "$H" || exit 1
-
-    PATH="$TMP/bin-clean:$PATH" \
-        "$AUDITOR" --root "$C" > "$TMP/history-second.txt" 2>&1
-)
-
-REPORT_COUNT=$(find "$H/output" -type f \
-    -name report.json | wc -l)
-
-check "two automatic reports created" "2" "$REPORT_COUNT"
-
-if [ -f "$FIRST_REPORT" ]; then
-    check "first report preserved" \
-        "$FIRST_HASH" "$(sha256sum < "$FIRST_REPORT")"
-
-    check "private report permissions" \
-        "600" "$(stat -c '%a' "$FIRST_REPORT")"
-
-    check "private audit directory permissions" \
-        "700" "$(stat -c '%a' "$(dirname "$FIRST_REPORT")")"
-else
-    check "first report preserved" "exists" "missing"
-    check "private report permissions" "600" "missing"
-    check "private audit directory permissions" "700" "missing"
-fi
-
-VALID_REPORTS=0
-
-while IFS= read -r report; do
-    if python3 -c \
-        'import json,sys; json.load(open(sys.argv[1]))' \
-        "$report" 2>/dev/null; then
-
-        VALID_REPORTS=$((VALID_REPORTS + 1))
+echo "--- regression: network failure and empty inventory"
+for scenario in failure empty; do
+    mock="$TMP/bin-$scenario"
+    mkdir -p "$mock"
+    if [ "$scenario" = failure ]; then
+        printf '#!/bin/sh\nexit 1\n' > "$mock/ss"
+        expected=UNVERIFIABLE
+    else
+        printf '#!/bin/sh\nexit 0\n' > "$mock/ss"
+        expected=OK
     fi
-done < <(find "$H/output" -type f -name report.json)
+    chmod +x "$mock/ss"
+    run_fixture "$mock" "$C" "$TMP/out-$scenario"
+    report="$TMP/out-$scenario/report.json"
+    check "NET-001 $scenario" "$expected" "$(status_of NET-001 "$report")"
+    if [ "$scenario" = failure ]; then
+        check_contains "NET-001 error evidence" "ss -H -tuln failed" "$(field_of NET-001 evidence "$report")"
+    else
+        check_contains "NET-001 empty finding" "only expected ports (none)" "$(field_of NET-001 finding "$report")"
+    fi
+    if [ "$(id -u)" -eq 0 ]; then
+        check "NET-002 $scenario" "$expected" "$(status_of NET-002 "$report")"
+        if [ "$scenario" = failure ]; then
+            check_contains "NET-002 error evidence" "ss -H -tulnp failed" "$(field_of NET-002 evidence "$report")"
+        else
+            check "NET-002 empty finding" "no listening service" "$(field_of NET-002 finding "$report")"
+        fi
+    else
+        check "NET-002 restricted" UNVERIFIABLE "$(status_of NET-002 "$report")"
+        check_contains "NET-002 privilege evidence" "ss -p needs root" "$(field_of NET-002 evidence "$report")"
+    fi
+done
 
-check "automatic reports contain valid JSON" \
-    "2" "$VALID_REPORTS"
-# ---- 7. final result -----------------------------------------------------------
+echo "--- regression: firewall failure"
+mkdir -p "$TMP/bin-firewall-failure"
+printf '#!/bin/sh\nexit 1\n' > "$TMP/bin-firewall-failure/ufw"
+chmod +x "$TMP/bin-firewall-failure/ufw"
+run_fixture "$TMP/bin-firewall-failure" "$C" "$TMP/out-firewall-failure"
+check "firewall failure not treated as configuration result" UNVERIFIABLE "$(status_of FW-001 "$TMP/out-firewall-failure/report.json")"
+
+# Export only intentionally requested, clearly labelled fixture reports.
+if [ -n "${LINUXGUARD_EXPORT_EXAMPLES:-}" ] && [ "$FAIL" -eq 0 ]; then
+    python3 - "$RC" "$RR" "$LINUXGUARD_EXPORT_EXAMPLES" <<'PYEX'
+import json, pathlib, sys
+dest = pathlib.Path(sys.argv[3])
+dest.mkdir(parents=True, exist_ok=True)
+for name, path in zip(("clean", "risky"), sys.argv[1:3]):
+    data = json.loads(pathlib.Path(path).read_text())
+    data["host"] = "fixture-" + name
+    data["system"] = "Simulated test fixture (not a real VM)"
+    data["privileges"] = "simulated privilege branch" if data["privileges"] == "root" else "fixture normal user"
+    (dest / ("fixture-" + name + ".json")).write_text(json.dumps(data, indent=2) + "\n")
+PYEX
+fi
+
 echo
 echo "Result: ${PASS} passed, ${FAIL} failed"
-[ "$FAIL" -eq 0 ]                                 # exit code 0 only when nothing failed
+[ "$FAIL" -eq 0 ]

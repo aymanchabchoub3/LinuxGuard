@@ -20,7 +20,11 @@ describe('report export', () => {
   });
 
   it('json round-trips', () => {
-    expect(JSON.parse(toJson(record())).machineName).toBe('VM-B-Risky');
+    const raw = JSON.parse(toJson(record()));
+    expect(raw.machineName).toBe('VM-B-Risky');
+    expect(raw.tool).toBe('LinuxGuard');
+    expect(raw.generated_at).toBe(record().date);
+    expect(raw.summary.unverifiable).toBe(1);
   });
 
   it('builds a safe file name', () => {

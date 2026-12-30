@@ -7,7 +7,7 @@
   <app-page-header
     eyebrow="Audit report"
     [title]="r.machineName"
-    [subtitle]="((r.date | date: 'full') ?? '') + ' · read-only audit'"
+    [subtitle]="((r.date | date: 'full') ?? '') + ' · ' + (r.source ?? 'audit') + ' · ' + (r.privileges ?? 'unknown privileges') + ' · ' + (r.system ?? '')"
     backLink="/history"
     backLabel="Audit history"
   >
@@ -18,12 +18,17 @@
     </div>
   </app-page-header>
 
+  @if (r.storedAt) {
+    <p class="muted small">Generated {{ r.date | date:'medium' }} · Stored {{ r.storedAt | date:'medium' }} · Auditor v{{ r.version }}</p>
+  }
   <section class="summary card card-pad">
     <div class="score-block">
       <app-score-ring [score]="r.score" [size]="112" />
       <div class="score-text">
         <span class="grade" [style.color]="grade().color">{{ grade().label }}</span>
-        <span class="muted small">Security score out of 100</span>
+        <span class="muted small">Policy score out of 100 (not a security guarantee)</span>
+        <strong class="small">{{ r.ok + r.warn }}/{{ r.controls.length }} controls verified</strong>
+        @if (r.unverifiable) { <span class="small muted">Incomplete coverage — review unverified controls.</span> }
       </div>
     </div>
 

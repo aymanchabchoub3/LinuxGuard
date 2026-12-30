@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
+# =============================================================================
+# FILE: auditor/lib/users.sh
+#
+# WHAT THIS FILE CONTAINS (in plain English):
 #   The "Users and sensitive files" audit module (feature F1 of the project).
-#   It holds five controls from :
+#   It holds five controls from docs/controls.md:
 #     - USR-001 : only the account "root" has the user number (UID) 0.
 #     - USR-002 : /etc/shadow (password hashes) is not readable by ordinary users.
 #     - USR-003 : /etc/passwd (list of accounts) is not writable by ordinary users.
@@ -11,6 +15,8 @@
 #                 standard files OR if an installed package owns it (dpkg -S).
 #   USR-002, USR-003 and USR-004 share one function (check_file_permissions).
 #   Every control only READS information. Nothing is changed on the system.
+#   Needs: common.sh must be loaded first (record_result, root_path, mode_is_at_most).
+# =============================================================================
 
 # ---- USR-001: only root has UID 0 -------------------------------------------
 check_usr_001() {
@@ -107,85 +113,46 @@ owned_by_package() {
     dpkg -S "$alt" >/dev/null 2>&1                # success when a package owns the old spelling
 }
 
-    
 check_usr_005() {
-    local d dir f logical
-    local unexpected="" count=0 scanned=0 pkg=0
-    local incomplete=0 failed_dirs="" files
-    local evidence
+    local d dir f logical files evidence
+    local unexpected="" count=0 scanned=0 pkg=0 incomplete=0 failed_dirs=""
 
     for d in $SUID_SCOPE_DIRS; do
         dir=$(root_path "$d")
-
-        # Skip directories that do not exist.
         [ -d "$dir" ] || continue
-
         scanned=$((scanned + 1))
-
-        # Capture discovered files and detect scaèn errors.
-        if ! files=$(find "$dir" -xdev -type f \
-            -perm -4000 2>/dev/null); then
-
+        if ! files=$(find "$dir" -xdev -type f -perm -4000 2>/dev/null); then
             incomplete=$((incomplete + 1))
-            failed_dirs="${failed_dirs} ${d}"
+            failed_dirs+=" $d"
         fi
-
-        # Analyze discovered files, even if the scan
-        # was only partially successful.
         while IFS= read -r f; do
             [ -n "$f" ] || continue
-
             count=$((count + 1))
             logical="${f#"${ROOT_PREFIX%/}"}"
-
             case " $STANDARD_SUID_FILES " in
-                *" $logical "*)
-                    ;;
+                *" $logical "*) ;;
                 *)
                     if owned_by_package "$logical"; then
                         pkg=$((pkg + 1))
                     else
-                        unexpected="${unexpected} ${logical}"
-                    fi
-                    ;;
+                        unexpected+=" $logical"
+                    fi ;;
             esac
         done <<< "$files"
     done
+    evidence="searched ${scanned} folder(s), ${count} SUID file(s), ${pkg} extra package-owned file(s), ${incomplete} incomplete folder scan(s)"
+    [ "$incomplete" -eq 0 ] || evidence+="; affected folders:$failed_dirs"
 
-    # Build evidence for the JSON report.
-    evidence="searched ${scanned} folder(s), "
-    evidence+="${count} SUID file(s), "
-    evidence+="${pkg} extra package-owned file(s), "
-    evidence+="${incomplete} incomplete folder scan(s)"
-
-    if [ "$incomplete" -gt 0 ]; then
-        evidence+="; affected folders:${failed_dirs}"
-    fi
-
-    # Determine the final security status.
     if [ "$scanned" -eq 0 ]; then
-        record_result "USR-005" "UNVERIFIABLE" \
-            "none of the system folders could be searched" \
-            "$evidence"
-
+        record_result "USR-005" "UNVERIFIABLE" "none of the system folders could be searched" "$evidence"
     elif [ -n "$unexpected" ]; then
-        record_result "USR-005" "WARN" \
-            "SUID file(s) owned by no package:${unexpected}" \
-            "$evidence"
-
+        record_result "USR-005" "WARN" "SUID file(s) not recognized:$unexpected" "$evidence"
     elif [ "$incomplete" -gt 0 ]; then
-        record_result "USR-005" "UNVERIFIABLE" \
-            "SUID scan incomplete; run with root privileges to verify" \
-            "$evidence"
-
+        record_result "USR-005" "UNVERIFIABLE" "SUID scan incomplete; run with root privileges to verify" "$evidence"
     else
-        record_result "USR-005" "OK" \
-            "only standard or package-owned SUID files (${count} found)" \
-            "$evidence"
+        record_result "USR-005" "OK" "only standard or package-owned SUID files (${count} found)" "$evidence"
     fi
 }
-
-
 
 # ---- run_users_module --------------------------------------------------------
 # The main script calls this one function to run every control of this module.

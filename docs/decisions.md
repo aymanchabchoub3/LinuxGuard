@@ -40,3 +40,19 @@
 ## D-009: Dates are stored as ISO 8601
 - Decision: audit dates are ISO strings, formatted by the UI (absolute and relative).
 - Consequence: the saved data key changed to `linuxguard.v3`, so audits saved by older versions are ignored.
+
+## D-010: Real API (v0.3.0)
+- Python standard library and SQLite, loopback only. The dashboard reads /api/state.
+- Local scans execute Bash at backend user privilege. Remote scans ship only trusted project scripts in a temporary archive; OpenSSH verifies known host keys.
+- Privileged CLI reports can be imported; the web server refuses root.
+- Prior frontend simulated records are not migrated.
+- Default CLI reports get unique private directories, independently of SQLite.
+- Angular build is bundled in the release ZIP. Node is needed only for rebuilding.
+
+## D-011: Privileged audit (v0.4.0)
+
+An administrator explicitly installs a fixed helper and root-owned auditor on each authorized target. The Python process stays unprivileged, invokes only the installed helper through noninteractive sudo, and never uploads scripts for privileged execution. The helper takes no arguments and uses a clean environment and private output. A failed privileged audit does not fall back to a standard report.
+
+## D-012: Audit chronology and verification coverage
+
+Generation time still determines the newest report. The last complete report (zero UNVERIFIABLE controls) is displayed independently. The API stores a separate storage timestamp and deduplicates new imports by machine, generation time, stable metadata and control content. Existing history is preserved.

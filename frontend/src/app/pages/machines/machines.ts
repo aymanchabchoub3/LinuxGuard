@@ -18,6 +18,7 @@ import { ScoreRing } from '../../shared/score-ring';
 export class Machines {
   readonly store = inject(MachinesStore);
   readonly dialogOpen = signal(false);
+  readonly pendingPrivilege = signal<Machine | null>(null);
   readonly pendingDelete = signal<Machine | null>(null);
   readonly query = signal('');
 
@@ -44,6 +45,19 @@ export class Machines {
 
   toggleAll(): void {
     this.store.setSelection(this.allSelected() ? [] : this.filtered().map(m => m.id));
+  }
+
+  importFile(id: string, event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (file) void this.store.importReport(id, file);
+    input.value = '';
+  }
+
+  confirmPrivilege(): void {
+    const m = this.pendingPrivilege();
+    this.pendingPrivilege.set(null);
+    if (m) void this.store.audit(m.id, 'privileged');
   }
 
   confirmDelete(): void {

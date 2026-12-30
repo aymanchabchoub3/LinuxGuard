@@ -1,9 +1,9 @@
 <app-page-header
   eyebrow="Reports"
   title="Audit history"
-  subtitle="Every audit that was run, newest first. Open one to see its controls and recommendations."
+  subtitle="Reports sorted by generation time, newest first. Filter by machine or privileges."
 >
-  <button type="button" class="btn btn-danger" [disabled]="store.history().length === 0" (click)="confirmClear.set(true)">
+  <button type="button" class="btn btn-danger" [disabled]="store.history().length === 0 || store.busy()" (click)="confirmClear.set(true)">
     <app-icon name="trash" [size]="16" /> Clear history
   </button>
 </app-page-header>
@@ -26,6 +26,14 @@
         }
       </select>
     </label>
+    <label class="filter">
+      <span class="muted small">Privileges</span>
+      <select class="input" [value]="privilegeFilter()" (change)="privilegeFilter.set($any($event.target).value)">
+        <option value="">All privileges</option>
+        <option value="root">Root</option>
+        <option value="normal user">Normal user</option>
+      </select>
+    </label>
     <span class="muted small">{{ rows().length }} audit{{ rows().length === 1 ? '' : 's' }}</span>
   </div>
 
@@ -33,7 +41,7 @@
     <table>
       <thead>
         <tr>
-          <th>Date</th><th>Machine</th><th>Score</th><th>OK</th><th>WARN</th><th>UNVERIFIABLE</th><th><span class="sr-only">Actions</span></th>
+          <th>Generated</th><th>Machine</th><th>Score</th><th>OK</th><th>WARN</th><th>UNVERIFIABLE</th><th>Coverage</th><th><span class="sr-only">Actions</span></th>
         </tr>
       </thead>
       <tbody>
@@ -42,8 +50,9 @@
             <td>
               <span class="d1">{{ r.date | date: 'medium' }}</span>
               <span class="d2 muted small">{{ r.date | timeAgo }}</span>
+              @if (r.storedAt) { <span class="d2 muted small">Saved {{ r.storedAt | date:'short' }}</span> }
             </td>
-            <td><strong>{{ r.machineName }}</strong></td>
+            <td><strong>{{ r.machineName }}</strong><span class="d2 muted small">{{ r.source }} · {{ r.privileges }}</span></td>
             <td>
               <span class="score-pill num" [style.color]="grade(r.score).color">
                 {{ r.score }} · {{ grade(r.score).label }}
@@ -52,6 +61,7 @@
             <td class="ok num">{{ r.ok }}</td>
             <td class="warn num">{{ r.warn }}</td>
             <td class="muted num">{{ r.unverifiable }}</td>
+            <td class="num">{{ r.ok + r.warn }}/{{ r.controls.length }}</td>
             <td class="end"><a class="btn btn-ghost btn-sm" [routerLink]="['/history', r.id]">View report</a></td>
           </tr>
         }

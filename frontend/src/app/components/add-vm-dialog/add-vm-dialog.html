@@ -9,9 +9,17 @@
     aria-labelledby="dlg-title"
   >
     <header>
-      <h2 id="dlg-title">Register a Linux VM</h2>
+      <h2 id="dlg-title">Register a Linux machine</h2>
       <button type="button" class="close" (click)="closed.emit()" aria-label="Close">×</button>
     </header>
+
+    <label>
+      Audit method
+      <select class="input" [value]="mode()" (change)="setMode($any($event.target).value)">
+        <option value="local">Local Linux machine</option>
+        <option value="ssh">Remote VM over SSH</option>
+      </select>
+    </label>
 
     <label>
       Display name
@@ -21,6 +29,7 @@
       }
     </label>
 
+    @if (mode() === "ssh") {
     <label>
       IP or hostname
       <input formControlName="host" placeholder="localhost" />
@@ -38,10 +47,10 @@
     </label>
 
     <label>
-      Windows private SSH key path
-      <input formControlName="keyPath" placeholder="C:\Users\you\.ssh\linuxguard_lab" />
+      Private SSH key path (optional)
+      <input formControlName="keyPath" placeholder="~/.ssh/linuxguard_lab" />
       @if (form.controls.keyPath.touched && form.controls.keyPath.invalid) {
-        <small class="error">The key path is required.</small>
+        <small class="error">Check the key path.</small>
       }
     </label>
 
@@ -54,9 +63,12 @@
     </label>
 
     <p class="note">
-      The backend stores only the path to the private key, never the key itself.
+      Use a key under the backend user’s ~/.ssh or an SSH agent. Verify the target host key before connecting.
     </p>
 
-    <button type="submit" class="submit">Register VM</button>
+    } @else {
+      <p class="note">Runs the auditor on this machine as the backend user. Import a CLI report for privileged results.</p>
+    }
+    <button type="submit" class="submit" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Register machine' }}</button>
   </form>
 </div>

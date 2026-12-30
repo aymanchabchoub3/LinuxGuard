@@ -55,9 +55,11 @@
       </div>
     </section>
 
+    <p class="muted small">Compare matching privileges and audit policies. A change to or from UNVERIFIABLE does not prove a security improvement or regression.</p>
     <div class="summary">
       <span class="pill good">{{ counts().improved }} improved</span>
       <span class="pill bad">{{ counts().regressed }} regressed</span>
+      <span class="pill">{{ counts().uncertain }} verification changed</span>
       <span class="pill">{{ counts().same }} unchanged</span>
       <label class="toggle">
         <input type="checkbox" [checked]="showSame()" (change)="showSame.set(!showSame())" />

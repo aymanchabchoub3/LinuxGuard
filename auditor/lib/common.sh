@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# =============================================================================
+# FILE: auditor/lib/common.sh
+#
+# WHAT THIS FILE CONTAINS (in plain English):
 #   The shared "toolbox" used by every audit module. It contains:
 #     - load_control_info : a table with the fixed facts of every control
 #                           (module, title, risk, recommendation). It mirrors
@@ -10,6 +14,9 @@
 #     - print_summary     : prints how many controls are OK / WARN / UNVERIFIABLE.
 #     - write_json_report : writes everything remembered into a JSON file that
 #                           the dashboard can read (decision D-004).
+#   This file never checks the system itself and never modifies it.
+#   It is loaded first by linuxguard.sh, before the modules.
+# =============================================================================
 
 # Bash arrays are lists. The same position in each list belongs to the same control.
 RESULT_IDS=()              # control ids, example: USR-001
@@ -124,18 +131,20 @@ print_summary() {
 # json_escape TEXT
 # Makes a text safe to put between double quotes in JSON.
 json_escape() {
-    local s="$1"                  # the text to clean
-    s=${s//\\/\\\\}               # a backslash becomes two backslashes (must be done first)
-    s=${s//\"/\\\"}               # a double quote becomes \"
-    s=${s//$'\n'/\\n}             # a line break becomes \n
-    s=${s//$'\t'/\\t}             # a tab becomes \t
-    s=${s//$'\r'/}                # a carriage return is removed
-    printf '%s' "$s"              # print the cleaned text without a final line break
+    local s="$1" i c hex
+    s=${s//\\/\\\\}
+    s=${s//\"/\\\"}
+    for ((i=1; i<32; i++)); do
+        printf -v hex '%02x' "$i"
+        printf -v c '%b' "\\x$hex"
+        s=${s//"$c"/\\u00$hex}
+    done
+    printf '%s' "$s"
 }
 
 # write_json_report FILE
 # Writes the whole audit into FILE as JSON. It uses these variables when set
-# by linuxguard.sh: VERSION, REPORT_HOST, REPORT_SYSTEM, REPORT_PRIVILEGES.
+# by linuxguard.sh: LINUXGUARD_VERSION, REPORT_HOST, REPORT_SYSTEM, REPORT_PRIVILEGES.
 write_json_report() {
     local file="$1" i n="${#RESULT_IDS[@]}" comma
     count_results                                   # make sure the counters are fresh

@@ -1,6 +1,6 @@
 # LinuxGuard controls catalog
 
-Target system: Ubuntu 26.04 LTS. All controls are read-only. Nothing is ever modified.
+Target systems: Ubuntu and Kali Linux (validate distribution-specific settings). All controls are read-only. Nothing is ever modified.
 
 ## How to read an entry
 - **Status** (what the audit found): `OK`, `WARN`, or `UNVERIFIABLE`.
@@ -39,7 +39,7 @@ Target system: Ubuntu 26.04 LTS. All controls are read-only. Nothing is ever mod
 ## Module: Network (F2)
 
 ### NET-001: Ports exposed on all interfaces
-- Source: `ss -tuln` (fallback `netstat -tuln`). Needs root: no.
+- Source: `ss -tuln`. Needs root: no.
 - OK: only expected ports (SSH). WARN: extra listeners on `0.0.0.0` or `::`. Risk: MEDIUM.
 - Recommendation: bind services to 127.0.0.1 when remote access is not needed, or filter with the firewall.
 
@@ -49,12 +49,10 @@ Target system: Ubuntu 26.04 LTS. All controls are read-only. Nothing is ever mod
 
 ## Module: SSH (F3)
 
-Values come from `sshd -T` when running as root. Otherwise the audit reads
-`/etc/ssh/sshd_config` and `/etc/ssh/sshd_config.d/*.conf` and applies the defaults below.
-Files in `sshd_config.d` are read first, and the first value found wins.
+Real audits use `sshd -T` at the current privilege level; failed evaluation is UNVERIFIABLE. This covers the global configuration only. The simplified test fixture parser searches drop-ins first, then the main file and uses fixture defaults.
 
 ### SSH-001: Root login over SSH
-- Directive `PermitRootLogin`. OK: `no` or `prohibit-password`. WARN: `yes`. Risk: HIGH.
+- Directive `PermitRootLogin`. OK under the current project policy: `no`, `prohibit-password`, `without-password` or `forced-commands-only`. WARN: `yes`. Only `no` fully forbids root SSH login. Risk: HIGH.
 - Recommendation: set `PermitRootLogin no`, check that a normal admin can log in, reload SSH.
 
 ### SSH-002: Password authentication
@@ -80,7 +78,7 @@ Files in `sshd_config.d` are read first, and the first value found wins.
 
 ### FW-001: Firewall active
 - Detection order: `ufw`, `firewall-cmd`, `nft`, `iptables`.
-- OK: an active firewall with a default deny for incoming traffic.
+- OK: UFW active and default deny/reject, firewalld running, or a restrictive input policy detected in nftables/iptables. These are tool-specific heuristics, not a full rule audit.
 - WARN: no active firewall, or no supported tool installed.
 - Unverifiable: tool present but root is needed to read its state. Risk: HIGH.
 - Recommendation: allow SSH first, then enable the firewall.
@@ -100,4 +98,4 @@ costs half of what its warning would. INFO controls cost nothing.
 | 50 to 69 | Poor |
 | 0 to 49 | Critical |
 
-Expected on the test VMs: VM-A 94 (Good), VM-B 38 (Critical).
+Actual scores depend on the measured controls and privileges; compare reports from equivalent scopes.

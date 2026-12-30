@@ -1,159 +1,157 @@
-import { Injectable, computed, effect, inject, signal } from '@angular/core';
-import { AuditRecord, ControlStatus, Machine } from './machine.model';
-import { fakeControls } from './fake-audit';
-import { scoreOf, gradeLabelOf } from './scoring';
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { AuditMode, AuditRecord, Machine } from './machine.model';
+import { api, MachineInput } from './api';
+import { gradeLabelOf } from './scoring';
 import { ToastService } from './toast.service';
-
-const KEY = 'linuxguard.v3';
-
-interface Saved { machines: Machine[]; history: AuditRecord[]; }
-
-const DEFAULT_MACHINES: Machine[] = [
-  {
-    id: 'vm-a', name: 'VM-A-Hardened', host: 'localhost', port: 2222,
-    username: 'vboxuser', keyPath: 'C:\\Users\\user\\.ssh\\linuxguard_lab',
-    sshStatus: 'unknown', auditing: false,
-  },
-  {
-    id: 'vm-b', name: 'VM-B-Risky', host: 'localhost', port: 2223,
-    username: 'vboxuser', keyPath: 'C:\\Users\\user\\.ssh\\linuxguard_lab',
-    sshStatus: 'unknown', auditing: false,
-  },
-];
-
-function load(): Saved | null {
-  try {
-    const raw = localStorage.getItem(KEY);
-    return raw ? (JSON.parse(raw) as Saved) : null;
-  } catch {
-    return null;
-  }
-}
 
 @Injectable({ providedIn: 'root' })
 export class MachinesStore {
   private readonly toast = inject(ToastService);
-  private readonly saved = load();
-
-  // Connection states are not restored: they must be re-tested after a reload.
-  readonly machines = signal<Machine[]>(
-    this.saved
-      ? this.saved.machines.map(m => ({ ...m, sshStatus: 'unknown', auditing: false }))
-      : DEFAULT_MACHINES,
-  );
-  /** Newest first. */
-  readonly history = signal<AuditRecord[]>(this.saved?.history ?? []);
+  readonly machines = signal<Machine[]>([]);
+  readonly history = signal<AuditRecord[]>([]);
   readonly selectedIds = signal<string[]>([]);
   readonly selectedCount = computed(() => this.selectedIds().length);
+  readonly loading = signal(true);
+  readonly error = signal('');
+  readonly busy = computed(() => this.machines().some(m => m.auditing));
 
-  /** Latest audit of each machine, keyed by machine id. */
   readonly latestByMachine = computed(() => {
     const map = new Map<string, AuditRecord>();
     for (const r of this.history()) if (!map.has(r.machineId)) map.set(r.machineId, r);
     return map;
   });
 
-  /** Latest audit of every registered machine that has been audited. */
+  readonly latestCompleteByMachine = computed(() => {
+    const map = new Map<string, AuditRecord>();
+    for (const r of this.history())
+      if (r.unverifiable === 0 && !map.has(r.machineId)) map.set(r.machineId, r);
+    return map;
+  });
+
   readonly latest = computed(() =>
-    this.machines()
-      .map(m => this.latestByMachine().get(m.id))
-      .filter((r): r is AuditRecord => !!r),
+    this.machines().map(m => this.latestByMachine().get(m.id)).filter((r): r is AuditRecord => !!r),
   );
 
-  constructor() {
-    effect(() => {
-      const data: Saved = { machines: this.machines(), history: this.history() };
-      try {
-        localStorage.setItem(KEY, JSON.stringify(data));
-      } catch {
-        /* storage full or blocked: the app still works, just without saving */
-      }
-    });
+  constructor() { void this.load(); }
+
+  private message(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
+  }
+
+  async load(): Promise<void> {
+    this.loading.set(true);
+    this.error.set('');
+    try {
+      const data = await api.state();
+      this.machines.set(data.machines);
+      this.history.set(data.history);
+    } catch (e) {
+      this.error.set(this.message(e));
+    } finally {
+      this.loading.set(false);
+    }
   }
 
   toggle(id: string): void {
-    this.selectedIds.update(ids =>
-      ids.includes(id) ? ids.filter(i => i !== id) : [...ids, id],
-    );
+    this.selectedIds.update(ids => ids.includes(id) ? ids.filter(i => i !== id) : [...ids, id]);
   }
 
-  setSelection(ids: string[]): void {
-    this.selectedIds.set(ids);
+  setSelection(ids: string[]): void { this.selectedIds.set(ids); }
+
+  async add(data: MachineInput): Promise<boolean> {
+    try {
+      const machine = await api.add(data);
+      this.machines.update(list => [...list, machine]);
+      this.toast.show(`${machine.name} registered`, 'success');
+      return true;
+    } catch (e) {
+      this.toast.show(this.message(e), 'error', 7000);
+      return false;
+    }
   }
 
-  add(data: Pick<Machine, 'name' | 'host' | 'port' | 'username' | 'keyPath'>): void {
-    this.machines.update(list => [
-      ...list,
-      { ...data, id: crypto.randomUUID(), sshStatus: 'unknown', auditing: false },
-    ]);
-    this.toast.show(`${data.name} registered`, 'success');
+  async remove(id: string): Promise<void> {
+    const machine = this.machines().find(m => m.id === id);
+    if (!machine || machine.auditing) return;
+    try {
+      await api.remove(id);
+      this.machines.update(list => list.filter(m => m.id !== id));
+      this.selectedIds.update(ids => ids.filter(i => i !== id));
+      this.toast.show(`${machine.name} removed`, 'info');
+    } catch (e) { this.toast.show(this.message(e), 'error', 7000); }
   }
 
-  remove(id: string): void {
-    const name = this.machines().find(m => m.id === id)?.name ?? 'Machine';
-    this.machines.update(list => list.filter(m => m.id !== id));
-    this.selectedIds.update(ids => ids.filter(i => i !== id));
-    this.toast.show(`${name} removed`, 'info');
-  }
-
-  clearHistory(): void {
-    this.history.set([]);
-    this.toast.show('Audit history cleared', 'info');
+  async clearHistory(): Promise<void> {
+    if (this.busy()) return;
+    try {
+      await api.clear();
+      this.history.set([]);
+      this.toast.show('Audit history cleared', 'info');
+    } catch (e) { this.toast.show(this.message(e), 'error', 7000); }
   }
 
   private patch(id: string, changes: Partial<Machine>): void {
-    this.machines.update(list =>
-      list.map(m => (m.id === id ? { ...m, ...changes } : m)),
-    );
+    this.machines.update(list => list.map(m => m.id === id ? {...m, ...changes} : m));
   }
 
-  // SIMULATED: replaced by a real SSH call once the backend exists
-  testSsh(id: string, silent = false): void {
-    const name = this.machines().find(m => m.id === id)?.name ?? 'Machine';
-    this.patch(id, { sshStatus: 'testing' });
-    setTimeout(() => {
-      this.patch(id, { sshStatus: 'online' });
-      if (!silent) this.toast.show(`${name}: SSH online`, 'success');
-    }, 900);
+  async testSsh(id: string, silent = false): Promise<void> {
+    const machine = this.machines().find(m => m.id === id);
+    if (!machine || machine.sshStatus === 'testing') return;
+    this.patch(id, {sshStatus: 'testing'});
+    try {
+      await api.test(id);
+      this.patch(id, {sshStatus: 'online'});
+      if (!silent) this.toast.show(`${machine.name}: connection ready`, 'success');
+    } catch (e) {
+      this.patch(id, {sshStatus: 'offline'});
+      if (!silent) this.toast.show(`${machine.name}: ${this.message(e)}`, 'error', 7000);
+    }
   }
 
-  // SIMULATED: replaced by a real audit once the backend exists
-  audit(id: string): void {
+  private addRecord(record: AuditRecord): void {
+    const {duplicate, ...saved} = record;
+    this.history.update(h => [saved, ...h.filter(r => r.id !== saved.id)].sort((a,b) => b.date.localeCompare(a.date)));
+    if (duplicate) {
+      this.toast.show('Report already in history — no duplicate created.', 'info');
+      return;
+    }
+    const latest = this.latestByMachine().get(saved.machineId);
+    const note = latest?.id !== saved.id ? ' · Older report, view in history' : '';
+    this.toast.show(`${saved.machineName}: score ${saved.score}/100 (${gradeLabelOf(saved.score)}) · ${saved.ok + saved.warn}/${saved.controls.length} verified${note}`, 'success', 6000);
+  }
+
+  async audit(id: string, mode: AuditMode = 'standard'): Promise<void> {
     const machine = this.machines().find(m => m.id === id);
     if (!machine || machine.auditing) return;
-
-    this.patch(id, { auditing: true });
-    setTimeout(() => {
-      const controls = fakeControls(id === 'vm-b');
-      const count = (s: ControlStatus) => controls.filter(c => c.status === s).length;
-      const score = scoreOf(controls);
-      const record: AuditRecord = {
-        id: crypto.randomUUID(),
-        machineId: id,
-        machineName: machine.name,
-        date: new Date().toISOString(),
-        ok: count('OK'),
-        warn: count('WARN'),
-        unverifiable: count('UNVERIFIABLE'),
-        score,
-        controls,
-      };
-      this.patch(id, { auditing: false });
-      this.history.update(h => [record, ...h]);
-      this.toast.show(`${machine.name}: score ${score}/100 (${gradeLabelOf(score)})`, 'success');
-    }, 1500);
+    this.patch(id, {auditing: true});
+    try {
+      this.addRecord(await api.audit(id, mode));
+      this.patch(id, {sshStatus: 'online'});
+    } catch (e) {
+      this.toast.show(`${machine.name}: ${this.message(e)}`, 'error', 8000);
+    } finally {
+      this.patch(id, {auditing: false});
+    }
   }
 
-  auditSelected(): void {
-    this.selectedIds().forEach(id => this.audit(id));
+  async importReport(id: string, file: File): Promise<void> {
+    if (file.size > 2_000_000) { this.toast.show('Report too large', 'error'); return; }
+    const machine = this.machines().find(m => m.id === id);
+    if (!machine || machine.auditing) return;
+    this.patch(id, {auditing: true});
+    try { this.addRecord(await api.importReport(id, JSON.parse(await file.text()))); }
+    catch (e) { this.toast.show(this.message(e), 'error', 8000); }
+    finally { this.patch(id, {auditing: false}); }
   }
 
-  auditAll(): void {
-    this.machines().forEach(m => this.audit(m.id));
+  async auditSelected(): Promise<void> {
+    for (const id of this.selectedIds()) await this.audit(id);
   }
-
+  async auditAll(): Promise<void> {
+    for (const m of this.machines()) await this.audit(m.id);
+  }
   refresh(): void {
-    this.machines().forEach(m => this.testSsh(m.id, true));
-    this.toast.show('Refreshing SSH status…', 'info');
+    this.machines().forEach(m => void this.testSsh(m.id, true));
+    this.toast.show('Refreshing connection status…', 'info');
   }
 }

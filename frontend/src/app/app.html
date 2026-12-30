@@ -35,13 +35,13 @@
     </nav>
 
     <div class="sidebar-footer">
-      <div class="mode"><app-icon name="lock" [size]="14" /> Read-only · Agentless SSH</div>
+      <div class="mode"><app-icon name="lock" [size]="14" /> Read-only · Local / SSH</div>
       <button type="button" class="btn btn-ghost btn-sm theme-btn" (click)="themeService.toggle()"
               [attr.aria-label]="'Switch to ' + (themeService.theme() === 'dark' ? 'light' : 'dark') + ' theme'">
         <app-icon [name]="themeService.theme() === 'dark' ? 'sun' : 'moon'" [size]="16" />
         {{ themeService.theme() === 'dark' ? 'Light theme' : 'Dark theme' }}
       </button>
-      <span class="version">v0.2.0 · Ubuntu 26.04 LTS</span>
+      <span class="version">v0.4.0 · Linux lab</span>
     </div>
   </aside>
 

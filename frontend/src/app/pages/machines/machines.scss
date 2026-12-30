@@ -37,7 +37,7 @@ h3 { font-size: 17px; }
 .last { min-width: 150px; }
 .last-link { display: inline-flex; align-items: center; gap: 12px; color: var(--text); text-decoration: none; &:hover .last-text span:first-child { color: var(--accent); } }
 .last-text { display: flex; flex-direction: column; }
-.actions { display: flex; gap: 8px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 .progress {
   position: absolute; left: 0; right: 0; bottom: 0; height: 3px; overflow: hidden;
@@ -54,3 +54,9 @@ h3 { font-size: 17px; }
   padding: 48px 24px; text-align: center;
   h2 { font-size: 18px; }
 }
+
+.audit-help { padding: 14px 18px; margin-bottom: 16px; display: flex; align-items: center; gap: 12px; }
+.audit-help app-icon { color: var(--accent); flex-shrink: 0; }
+.audit-help p { margin-top: 4px; }
+.last { min-width: 215px; }
+.complete-link { display: flex; align-items: center; gap: 5px; margin-top: 7px; }

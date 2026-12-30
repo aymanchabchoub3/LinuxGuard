@@ -2,7 +2,12 @@ import { AuditRecord } from './machine.model';
 import { RISK_ORDER, gradeLabelOf } from './scoring';
 
 export function toJson(r: AuditRecord): string {
-  return JSON.stringify(r, null, 2);
+  return JSON.stringify({
+    ...r, tool: 'LinuxGuard', generated_at: r.date,
+    version: r.version ?? 'unknown', host: r.host ?? 'unknown',
+    system: r.system ?? 'unknown', privileges: r.privileges ?? 'unknown',
+    summary: {ok: r.ok, warn: r.warn, unverifiable: r.unverifiable},
+  }, null, 2);
 }
 
 export function toMarkdown(r: AuditRecord): string {
@@ -14,11 +19,14 @@ export function toMarkdown(r: AuditRecord): string {
   const lines: string[] = [
     `# LinuxGuard audit report: ${r.machineName}`,
     '',
-    `- Date: ${new Date(r.date).toLocaleString()}`,
+    `- Generated: ${new Date(r.date).toLocaleString()}`,
+    `- Stored: ${r.storedAt ? new Date(r.storedAt).toLocaleString() : 'unknown'}`,
+    `- Coverage: ${r.ok + r.warn}/${r.controls.length} controls verified`,
+    `- Source: ${r.source ?? "unknown"} · ${r.privileges ?? "unknown"} · ${r.system ?? "unknown"}`,
     `- Security score: ${r.score}/100 (${gradeLabelOf(r.score)})`,
     `- Result: ${r.ok} OK, ${r.warn} WARN, ${r.unverifiable} UNVERIFIABLE`,
     '',
-    '> Read-only audit. No system file was modified.',
+    '> Read-only audit. No automatic remediation is applied.',
     '',
     '## Actions to take',
     '',

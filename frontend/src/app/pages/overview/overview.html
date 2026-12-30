@@ -1,13 +1,19 @@
 <app-page-header
   eyebrow="Dashboard"
   title="Security overview"
-  subtitle="Posture of your registered Linux machines, based on the latest audit of each one."
+  subtitle="Latest generated audit of every machine. Fully verified reports are shown separately when available."
 >
   <button type="button" class="btn btn-primary" [disabled]="total() === 0 || anyAuditing()" (click)="store.auditAll()">
     <app-icon [name]="anyAuditing() ? 'refresh' : 'play'" [size]="16" [class.spin]="anyAuditing()" />
-    {{ anyAuditing() ? 'Auditing…' : 'Audit all machines' }}
+    {{ anyAuditing() ? 'Auditing…' : 'Standard audit all' }}
   </button>
 </app-page-header>
+@if (store.loading()) {
+  <p class="muted">Loading audits…</p>
+} @else if (store.error()) {
+  <div class="card card-pad"><p>{{ store.error() }}</p><button class="btn" (click)="store.load()">Retry connection</button></div>
+}
+
 
 <section class="kpis" aria-label="Key figures">
   <article class="kpi card">
@@ -60,7 +66,16 @@
       <div class="posture-row">
         <div class="who">
           <strong>{{ m.name }}</strong>
-          <span class="muted small mono">{{ m.username }}&#64;{{ m.host }}:{{ m.port }}</span>
+          <span class="muted small mono">{{ m.mode === 'local' ? 'Local machine' : m.username + '@' + m.host + ':' + m.port }}</span>
+          @if (r) {
+            <span class="muted small">{{ r.privileges || 'unknown' }} · {{ r.ok + r.warn }}/{{ r.controls.length }} verified</span>
+            @let complete = store.latestCompleteByMachine().get(m.id);
+            @if (complete && complete.id !== r.id) {
+              <a class="small" [routerLink]="['/history', complete.id]">Last complete: {{ complete.score }}/100 · {{ complete.date | timeAgo }}</a>
+            } @else if (!complete) {
+              <span class="muted small">No fully verified audit yet</span>
+            }
+          }
         </div>
         @if (r) {
           <div class="counts small num">
@@ -83,7 +98,7 @@
     @if (topFindings().length === 0) {
       <div class="empty-mini">
         <app-icon name="check-circle" [size]="26" />
-        <p>{{ store.latest().length ? 'No warning in the latest audits.' : 'Run an audit to see what needs attention.' }}</p>
+        <p>{{ store.latest().length ? 'No warning detected in the latest audits. Review any unverified controls.' : 'Run an audit to see what needs attention.' }}</p>
       </div>
     } @else {
       <ul class="findings">

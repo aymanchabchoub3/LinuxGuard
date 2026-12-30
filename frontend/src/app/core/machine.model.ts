@@ -1,3 +1,5 @@
+export type AuditMode = 'standard' | 'privileged';
+
 export type SshStatus = 'unknown' | 'testing' | 'online' | 'offline';
 
 export type ControlStatus = 'OK' | 'WARN' | 'UNVERIFIABLE';
@@ -16,6 +18,7 @@ export interface ControlResult {
 }
 
 export interface Machine {
+  mode?: "local" | "ssh";
   id: string;
   name: string;
   host: string;
@@ -27,6 +30,14 @@ export interface Machine {
 }
 
 export interface AuditRecord {
+  auditMode?: AuditMode | "imported";
+  storedAt?: string;
+  duplicate?: boolean;
+  source?: "local" | "ssh" | "imported";
+  version?: string;
+  host?: string;
+  system?: string;
+  privileges?: string;
   id: string;
   machineId: string;
   machineName: string;

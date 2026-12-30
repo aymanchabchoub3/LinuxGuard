@@ -8,10 +8,10 @@ import { PageHeader } from '../../shared/page-header';
 import { RiskBadge } from '../../shared/risk-badge';
 import { ScoreRing } from '../../shared/score-ring';
 
-type Change = 'improved' | 'regressed' | 'same';
+type Change = 'improved' | 'regressed' | 'uncertain' | 'same';
 // Lower is better.
 const RANK: Record<ControlStatus, number> = { OK: 0, UNVERIFIABLE: 1, WARN: 2 };
-const CHANGE_ORDER: Record<Change, number> = { regressed: 0, improved: 1, same: 2 };
+const CHANGE_ORDER: Record<Change, number> = { regressed: 0, uncertain: 1, improved: 2, same: 3 };
 
 interface Row {
   id: string;
@@ -53,7 +53,7 @@ export class Compare {
       .map(c => {
         const prev = old.get(c.id) ?? null;
         const diff = prev === null ? 0 : RANK[c.status] - RANK[prev];
-        const change: Change = diff < 0 ? 'improved' : diff > 0 ? 'regressed' : 'same';
+        const change: Change = prev === c.status ? 'same' : prev === null || prev === 'UNVERIFIABLE' || c.status === 'UNVERIFIABLE' ? 'uncertain' : diff < 0 ? 'improved' : 'regressed';
         return { id: c.id, title: c.title, risk: c.risk, before: prev, after: c.status, change };
       })
       .sort((x, y) => CHANGE_ORDER[x.change] - CHANGE_ORDER[y.change] || RISK_ORDER[x.risk] - RISK_ORDER[y.risk]);
@@ -62,6 +62,7 @@ export class Compare {
   readonly counts = computed(() => ({
     improved: this.rows().filter(r => r.change === 'improved').length,
     regressed: this.rows().filter(r => r.change === 'regressed').length,
+    uncertain: this.rows().filter(r => r.change === 'uncertain').length,
     same: this.rows().filter(r => r.change === 'same').length,
   }));
 
